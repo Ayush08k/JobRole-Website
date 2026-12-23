@@ -210,6 +210,7 @@ export default function NewJobPage() {
                 <option value="Part-time">Part-time</option>
                 <option value="Contract">Contract</option>
                 <option value="Internship">Internship</option>
+                <option value="Walk-in">Walk-in</option>
                 <option value="Freelance">Freelance</option>
               </select>
             </div>

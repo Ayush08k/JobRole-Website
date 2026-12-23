@@ -63,6 +63,47 @@ export const POPULAR_CITIES = [
   "Remote",
 ];
 
+export const INDIAN_STATES = [
+  { label: "All Openings", slug: "all-openings" },
+  { label: "Delhi NCR", slug: "delhi-ncr" },
+  { label: "Karnataka", slug: "karnataka" },
+  { label: "Maharashtra", slug: "maharashtra" },
+  { label: "Telangana", slug: "telangana" },
+  { label: "Tamil Nadu", slug: "tamil-nadu" },
+  { label: "Uttar Pradesh", slug: "uttar-pradesh" },
+  { label: "Gujarat", slug: "gujarat" },
+  { label: "West Bengal", slug: "west-bengal" },
+  { label: "Rajasthan", slug: "rajasthan" },
+  { label: "Kerala", slug: "kerala" },
+  { label: "Madhya Pradesh", slug: "madhya-pradesh" },
+  { label: "Remote", slug: "remote" },
+];
+
+export const STATE_CITY_MAP: Record<string, string[]> = {
+  "delhi-ncr": ["delhi", "new delhi", "ncr", "noida", "gurugram", "gurgaon", "faridabad", "ghaziabad"],
+  karnataka: ["karnataka", "bengaluru", "bangalore", "mysuru", "mysore"],
+  maharashtra: ["maharashtra", "mumbai", "pune", "nagpur", "thane", "navi mumbai"],
+  telangana: ["telangana", "hyderabad", "secunderabad"],
+  "tamil-nadu": ["tamil nadu", "chennai", "coimbatore", "madurai"],
+  "uttar-pradesh": ["uttar pradesh", "noida", "lucknow", "kanpur", "agra", "ghaziabad"],
+  gujarat: ["gujarat", "ahmedabad", "surat", "vadodara", "gandhinagar"],
+  "west-bengal": ["west bengal", "kolkata", "howrah", "siliguri"],
+  rajasthan: ["rajasthan", "jaipur", "udaipur", "jodhpur", "kota"],
+  kerala: ["kerala", "kochi", "trivandrum", "thiruvananthapuram", "kozhikode"],
+  "madhya-pradesh": ["madhya pradesh", "indore", "bhopal", "gwalior"],
+  remote: ["remote", "work from home", "wfh"],
+};
+
+export function getStateLabel(slug: string): string {
+  return (
+    INDIAN_STATES.find((s) => s.slug === slug)?.label ||
+    slug
+      .split("-")
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ")
+  );
+}
+
 export const POPULAR_ROLES = [
   "Software Engineer",
   "Frontend Developer",

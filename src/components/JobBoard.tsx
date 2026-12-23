@@ -30,14 +30,25 @@ import {
   LiquidWaveDivider,
 } from "./LiquidMotion";
 import {
+  INDIAN_STATES,
   POPULAR_ROLES,
+  STATE_CITY_MAP,
   formatRelativeDate,
   formatSalary,
+  getStateLabel,
 } from "@/lib/config";
 import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job, JobType, WorkMode } from "@/lib/types";
 
-export function JobBoard() {
+interface JobBoardProps {
+  initialCategory?: "jobs" | "internship" | "walk-in";
+  initialStateSlug?: string;
+}
+
+export function JobBoard({
+  initialCategory,
+  initialStateSlug,
+}: JobBoardProps = {}) {
   const router = useRouter();
   const { user, profile, configured } = useAuth();
   const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
@@ -49,7 +60,13 @@ export function JobBoard() {
   const [location, setLocation] = useState("");
   const [expFilter, setExpFilter] = useState<string>("all");
   const [workModeFilter, setWorkModeFilter] = useState<WorkMode | "all">("all");
-  const [jobTypeFilter, setJobTypeFilter] = useState<JobType | "all">("all");
+  const [jobTypeFilter, setJobTypeFilter] = useState<JobType | "all">(
+    initialCategory === "internship"
+      ? "Internship"
+      : initialCategory === "walk-in"
+      ? "Walk-in"
+      : "all"
+  );
 
   const [selectedJobId, setSelectedJobId] = useState<string>(
     configured ? "" : LOCAL_PREVIEW_JOBS[0].id
@@ -125,6 +142,13 @@ export function JobBoard() {
           .toLowerCase();
         if (!hay.includes(q)) return false;
       }
+      if (initialStateSlug && initialStateSlug !== "all-openings") {
+        const keywords = STATE_CITY_MAP[initialStateSlug] || [
+          initialStateSlug.replace(/-/g, " "),
+        ];
+        const locHay = `${job.location} ${job.work_mode}`.toLowerCase();
+        if (!keywords.some((kw) => locHay.includes(kw))) return false;
+      }
       if (loc) {
         const locHay = `${job.location} ${job.work_mode}`.toLowerCase();
         if (!locHay.includes(loc)) return false;
@@ -144,7 +168,15 @@ export function JobBoard() {
       }
       return true;
     });
-  }, [jobs, keyword, location, workModeFilter, jobTypeFilter, expFilter]);
+  }, [
+    jobs,
+    keyword,
+    location,
+    workModeFilter,
+    jobTypeFilter,
+    expFilter,
+    initialStateSlug,
+  ]);
 
   const selectedJob = useMemo(() => {
     return (
@@ -217,13 +249,53 @@ export function JobBoard() {
         <div className="relative mx-auto max-w-7xl px-4 pb-6 pt-10 sm:px-6 lg:px-8">
           <LiquidReveal className="mx-auto max-w-3xl text-center">
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-              Find your <span className="text-[#2557a7]">dream job</span> now
+              {initialCategory ? (
+                <>
+                  {initialCategory === "internship"
+                    ? "Internships"
+                    : initialCategory === "walk-in"
+                    ? "Walk-in Drives"
+                    : "Jobs"}{" "}
+                  in{" "}
+                  <span className="text-[#2557a7]">
+                    {getStateLabel(initialStateSlug || "all-openings")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Find your <span className="text-[#2557a7]">dream job</span> now
+                </>
+              )}
             </h1>
             <p className="mt-2.5 text-sm text-slate-600 sm:text-base">
-              {jobs.length}+ active roles from top companies hiring across India
-              &amp; remote
+              {filteredJobs.length} active opening
+              {filteredJobs.length === 1 ? "" : "s"}
+              {initialStateSlug && initialStateSlug !== "all-openings"
+                ? ` in ${getStateLabel(initialStateSlug)}`
+                : " across India & remote"}
             </p>
           </LiquidReveal>
+
+          {initialCategory && (
+            <div className="no-scrollbar mx-auto mt-5 flex max-w-4xl items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible">
+              {INDIAN_STATES.map((st) => {
+                const active = (initialStateSlug || "all-openings") === st.slug;
+                return (
+                  <Link
+                    key={st.slug}
+                    href={`/browse/${initialCategory}/${st.slug}`}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "bg-[#2557a7] text-white shadow-sm"
+                        : "border border-slate-200 bg-white text-slate-700 hover:border-[#2557a7] hover:text-[#2557a7]"
+                    }`}
+                  >
+                    {st.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
 
           {/* Search Pill Bar */}
           <form
@@ -317,7 +389,7 @@ export function JobBoard() {
               <span className="mx-1 hidden h-4 w-px shrink-0 bg-slate-200 sm:block" />
 
               {(
-                ["all", "Full-time", "Internship", "Contract", "Part-time"] as const
+                ["all", "Full-time", "Internship", "Walk-in", "Contract", "Part-time"] as const
               ).map((jt) => (
                 <button
                   key={jt}

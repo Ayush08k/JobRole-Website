@@ -33,13 +33,18 @@ export function Footer() {
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
               <li>
-                <Link href="/jobs" className="hover:text-[#2557a7]">
+                <Link href="/browse/jobs/all-openings" className="hover:text-[#2557a7]">
                   Browse Jobs
                 </Link>
               </li>
               <li>
-                <Link href="/companies" className="hover:text-[#2557a7]">
-                  Top Companies
+                <Link href="/browse/internship/all-openings" className="hover:text-[#2557a7]">
+                  Internships
+                </Link>
+              </li>
+              <li>
+                <Link href="/browse/walk-in/all-openings" className="hover:text-[#2557a7]">
+                  Walk-in Drives
                 </Link>
               </li>
               <li>

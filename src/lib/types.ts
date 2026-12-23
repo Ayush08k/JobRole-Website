@@ -7,6 +7,7 @@ export type JobType =
   | "Part-time"
   | "Contract"
   | "Internship"
+  | "Walk-in"
   | "Freelance";
 
 export type ApplicationStatus =

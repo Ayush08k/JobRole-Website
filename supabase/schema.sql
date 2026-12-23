@@ -51,7 +51,7 @@ create table if not exists public.jobs (
   company_name text not null,
   location text not null,
   work_mode text not null check (work_mode in ('On-site', 'Hybrid', 'Remote')) default 'On-site',
-  job_type text not null check (job_type in ('Full-time', 'Part-time', 'Contract', 'Internship', 'Freelance')) default 'Full-time',
+  job_type text not null check (job_type in ('Full-time', 'Part-time', 'Contract', 'Internship', 'Walk-in', 'Freelance')) default 'Full-time',
   experience_min integer not null default 0,
   experience_max integer not null default 2,
   salary_min integer,
