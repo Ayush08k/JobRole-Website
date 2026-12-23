@@ -267,8 +267,7 @@ export function JobBoard({
               )}
             </h1>
             <p className="mt-2.5 text-sm text-slate-600 sm:text-base">
-              {filteredJobs.length} active opening
-              {filteredJobs.length === 1 ? "" : "s"}
+              Explore verified opportunities
               {initialStateSlug && initialStateSlug !== "all-openings"
                 ? ` in ${getStateLabel(initialStateSlug)}`
                 : " across India & remote"}
@@ -396,10 +395,7 @@ export function JobBoard({
             </div>
 
             <div className="text-xs font-semibold text-slate-500">
-              Showing{" "}
-              <span className="text-slate-900">{filteredJobs.length}</span>{" "}
-              {filteredJobs.length === 1 ? "job" : "jobs"}
-              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#2557a7]">
+              <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#2557a7]">
                 {configured ? "LIVE SUPABASE DB" : "LOCAL PREVIEW"}
               </span>
             </div>
