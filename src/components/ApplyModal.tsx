@@ -51,6 +51,7 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
     try {
       const supabase = createClient();
       let resumeUrl = profile?.resume_url || "";
+      let resumeFilename = profile?.resume_filename || "";
 
       if (resumeFile) {
         const ext = resumeFile.name.split(".").pop() || "pdf";
@@ -68,11 +69,15 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
           .from("resumes")
           .getPublicUrl(filePath);
         resumeUrl = urlData.publicUrl;
+        resumeFilename = resumeFile.name;
 
-        // Save default resume to profile too
+        // Save default resume URL + filename to seeker's own profile in database
         await supabase
           .from("profiles")
-          .update({ resume_url: resumeUrl })
+          .update({
+            resume_url: resumeUrl,
+            resume_filename: resumeFilename,
+          })
           .eq("id", user.id);
       }
 
@@ -82,6 +87,7 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
           job_id: job.id,
           seeker_id: user.id,
           resume_url: resumeUrl,
+          resume_filename: resumeFilename,
           cover_letter: coverLetter.trim(),
           expected_salary: expectedSalary ? Number(expectedSalary) : null,
           notice_period: noticePeriod,
@@ -205,6 +211,21 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                   {error}
                 </div>
               )}
+
+              {/* Profile snapshot automatically shared with the recruiter */}
+              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs text-slate-700">
+                <p className="font-bold text-[#2557a7]">
+                  Your profile details will be shared (read-only) with the recruiter:
+                </p>
+                <p className="mt-1 font-medium text-slate-800">
+                  {profile?.full_name || user.email}
+                  {profile?.phone ? ` • ${profile.phone}` : ""}
+                  {profile?.location ? ` • ${profile.location}` : ""}
+                </p>
+                {profile?.headline && (
+                  <p className="mt-0.5 text-slate-600">{profile.headline}</p>
+                )}
+              </div>
 
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-slate-700">

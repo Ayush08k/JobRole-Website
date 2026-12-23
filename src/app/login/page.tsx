@@ -18,7 +18,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/components/AuthProvider";
+import { useAuth, DEMO_ACCOUNTS } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
 import { LiquidBlobBackdrop, LiquidReveal } from "@/components/LiquidMotion";
 import { SITE_NAME, SITE_DOMAIN } from "@/lib/config";
@@ -27,7 +27,7 @@ import type { UserRole } from "@/lib/types";
 function UnifiedAuthContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { configured, refreshProfile } = useAuth();
+  const { configured, refreshProfile, demoLogin } = useAuth();
 
   const initialMode =
     searchParams.get("mode") === "register" ? "register" : "login";
@@ -188,8 +188,22 @@ function UnifiedAuthContent() {
     setSuccessMsg("");
 
     if (!configured) {
+      if (!isRegister) {
+        const res = demoLogin(email, password, role);
+        if (!res.ok) {
+          setError(res.error || "Invalid demo credentials.");
+          return;
+        }
+        if (redirectPath && role === "seeker") {
+          router.push(redirectPath);
+        } else {
+          router.push(isRecruiter ? "/recruiter/dashboard" : "/");
+        }
+        router.refresh();
+        return;
+      }
       setError(
-        "Supabase is not configured yet. Add your project keys to .env.local to authenticate."
+        "Supabase is not configured yet. Switch to Login and use the demo credentials below to preview."
       );
       return;
     }
@@ -255,9 +269,7 @@ function UnifiedAuthContent() {
         if (redirectPath && role === "seeker") {
           router.push(redirectPath);
         } else {
-          router.push(
-            isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
-          );
+          router.push(isRecruiter ? "/recruiter/dashboard" : "/");
         }
         router.refresh();
       } else {
@@ -307,9 +319,7 @@ function UnifiedAuthContent() {
         if (redirectPath && role === "seeker") {
           router.push(redirectPath);
         } else {
-          router.push(
-            isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
-          );
+          router.push(isRecruiter ? "/recruiter/dashboard" : "/");
         }
         router.refresh();
       }
@@ -665,6 +675,41 @@ function UnifiedAuthContent() {
                 {isRegister ? "Register" : "Login"} as{" "}
                 {isRecruiter ? "Recruiter" : "Job Seeker"}
               </button>
+
+              {!configured && !isRegister && (
+                <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs text-slate-700">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#2557a7]">
+                      Demo {isRecruiter ? "Recruiter" : "Job Seeker"} Login
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail(DEMO_ACCOUNTS[role].email);
+                        setPassword(DEMO_ACCOUNTS[role].password);
+                        setError("");
+                      }}
+                      className="rounded-lg bg-[#2557a7] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#164081]"
+                    >
+                      Auto-fill
+                    </button>
+                  </div>
+                  <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-800">
+                    <p>
+                      <span className="font-sans font-semibold text-slate-500">
+                        Email:
+                      </span>{" "}
+                      {DEMO_ACCOUNTS[role].email}
+                    </p>
+                    <p>
+                      <span className="font-sans font-semibold text-slate-500">
+                        Pass:
+                      </span>{" "}
+                      {DEMO_ACCOUNTS[role].password}
+                    </p>
+                  </div>
+                </div>
+              )}
             </form>
           )}
         </div>

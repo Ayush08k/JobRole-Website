@@ -49,10 +49,17 @@ export function JobBoard({
   initialStateSlug,
 }: JobBoardProps = {}) {
   const router = useRouter();
-  const { user, profile, configured } = useAuth();
+  const { user, profile, configured, loading: authLoading } = useAuth();
   const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
   const [loadingJobs, setLoadingJobs] = useState(configured);
   const [fetchError, setFetchError] = useState("");
+
+  // Recruiters' home page is always their Recruiter Dashboard, never the seeker job board
+  useEffect(() => {
+    if (!authLoading && profile?.role === "recruiter" && !initialCategory) {
+      router.replace("/recruiter/dashboard");
+    }
+  }, [authLoading, profile, initialCategory, router]);
 
   // Search & filter states (Naukri + Indeed style)
   const [keyword, setKeyword] = useState("");
@@ -104,7 +111,21 @@ export function JobBoard({
   }, [configured]);
 
   useEffect(() => {
-    if (!configured || !user) return;
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem("jobrole_saved_jobs");
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) setSavedIds(new Set(parsed));
+          }
+        } catch {
+          // ignore malformed localStorage
+        }
+      }
+      return;
+    }
+    if (!user) return;
     const supabase = createClient();
 
     supabase
@@ -194,6 +215,16 @@ export function JobBoard({
     else next.add(jobId);
     setSavedIds(next);
 
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "jobrole_saved_jobs",
+          JSON.stringify(Array.from(next))
+        );
+      }
+      return;
+    }
+
     if (configured && user) {
       const supabase = createClient();
       if (alreadySaved) {
@@ -240,6 +271,10 @@ export function JobBoard({
     workModeFilter !== "all" ||
     jobTypeFilter !== "all";
 
+  if (!authLoading && profile?.role === "recruiter" && !initialCategory) {
+    return null;
+  }
+
   return (
     <div className="min-h-screen pb-14">
       {/* Hero & Naukri-Style Floating Pill Search Bar with Liquid Flow Backdrop */}
@@ -262,7 +297,9 @@ export function JobBoard({
                 </>
               ) : (
                 <>
-                  Find your <span className="text-[#2557a7]">dream job</span> now
+                  Find your{" "}
+                  <span className="text-[#2557a7]">dream</span>{" "}
+                  <span className="text-[#dc2626]">job</span> now
                 </>
               )}
             </h1>

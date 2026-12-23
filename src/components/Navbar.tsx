@@ -1,18 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bookmark,
   ChevronDown,
   LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
-  PlusCircle,
   User,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "./AuthProvider";
 import { INDIAN_STATES, SITE_NAME } from "@/lib/config";
 
@@ -42,6 +43,31 @@ export function Navbar() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const lastScrollY = useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      setScrolled(currentY > 12);
+
+      // Always keep visible near top or while any menu/dropdown is open
+      if (currentY < 64 || openDropdown || mobileOpen || menuOpen) {
+        setHidden(false);
+      } else if (currentY > lastScrollY.current + 6) {
+        setHidden(true);
+      } else if (currentY < lastScrollY.current - 6) {
+        setHidden(false);
+      }
+
+      lastScrollY.current = currentY;
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [openDropdown, mobileOpen, menuOpen]);
 
   // Hide navbar completely on login, sign up, and forgot-password pages
   if (AUTH_ROUTES.some((route) => pathname === route)) {
@@ -51,8 +77,10 @@ export function Navbar() {
   const isRecruiter = profile?.role === "recruiter";
 
   const handleSignOut = async () => {
-    await signOut();
+    setConfirmSignOutOpen(false);
     setMenuOpen(false);
+    setMobileOpen(false);
+    await signOut();
     router.push("/");
   };
 
@@ -64,11 +92,25 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <>
+    <header
+      className={`sticky top-0 z-40 px-3 pt-2.5 transition-transform duration-300 ease-out sm:px-5 ${
+        hidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
+      }`}
+    >
+      <div
+        className={`mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 rounded-2xl border px-4 transition-all duration-300 sm:px-6 ${
+          scrolled
+            ? "border-slate-200/80 bg-white/75 shadow-lg shadow-slate-900/5 backdrop-blur-xl"
+            : "border-white/70 bg-white/65 shadow-sm shadow-slate-900/5 backdrop-blur-lg"
+        }`}
+      >
         {/* Left: Smaller Logo */}
         <div className="flex shrink-0 items-center md:flex-1">
-          <Link href="/" className="flex items-center shrink-0">
+          <Link
+            href={isRecruiter ? "/recruiter/dashboard" : "/"}
+            className="flex items-center shrink-0"
+          >
             <img
               src="/jobrole-logo-horizontal.png"
               alt={`${SITE_NAME} Logo`}
@@ -77,118 +119,122 @@ export function Navbar() {
           </Link>
         </div>
 
-        {/* Center: Primary Navigation */}
+        {/* Center: Role-Aware Navigation */}
         <nav className="hidden items-center justify-center gap-1 md:flex">
-          {NAV_CATEGORIES.map((cat) => {
-            const isActive = pathname.startsWith(`/browse/${cat.key}`);
-            const isOpen = openDropdown === cat.key;
-            return (
-              <div
-                key={cat.key}
-                className="relative"
-                onMouseEnter={() => setOpenDropdown(cat.key)}
-                onMouseLeave={() => setOpenDropdown(null)}
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenDropdown(isOpen ? null : cat.key)
-                  }
-                  className={`relative inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                    isActive || isOpen
+          {isRecruiter ? (
+            <>
+              {[
+                { label: "Dashboard", href: "/recruiter/dashboard", match: pathname === "/recruiter/dashboard" },
+                { label: "Post a Job", href: "/recruiter/jobs/new", match: pathname === "/recruiter/jobs/new" },
+                { label: "My Jobs", href: "/recruiter/dashboard?tab=jobs", match: pathname.startsWith("/recruiter/jobs/") && pathname !== "/recruiter/jobs/new" },
+                { label: "Candidates", href: "/recruiter/candidates", match: pathname === "/recruiter/candidates" },
+                { label: "Company Profile", href: "/recruiter/dashboard?tab=company", match: false },
+              ].map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className={`relative px-3 py-2 text-sm font-semibold transition ${
+                    item.match
                       ? "text-[#2557a7]"
                       : "text-slate-700 hover:text-[#2557a7]"
                   }`}
                 >
-                  {cat.label}
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 transition-transform ${
-                      isOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                  {isActive && (
-                    <span className="absolute inset-x-3 -bottom-[17px] h-0.5 rounded-full bg-[#2557a7]" />
+                  {item.label}
+                  {item.match && (
+                    <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-[#2557a7]" />
                   )}
-                </button>
+                </Link>
+              ))}
+            </>
+          ) : (
+            <>
+              {NAV_CATEGORIES.map((cat) => {
+                const isActive = pathname.startsWith(`/browse/${cat.key}`);
+                const isOpen = openDropdown === cat.key;
+                return (
+                  <div
+                    key={cat.key}
+                    className="relative"
+                    onMouseEnter={() => setOpenDropdown(cat.key)}
+                    onMouseLeave={() => setOpenDropdown(null)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenDropdown(isOpen ? null : cat.key)
+                      }
+                      className={`relative inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                        isActive || isOpen
+                          ? "text-[#2557a7]"
+                          : "text-slate-700 hover:text-[#2557a7]"
+                      }`}
+                    >
+                      {cat.label}
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                      {isActive && (
+                        <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-[#2557a7]" />
+                      )}
+                    </button>
 
-                {isOpen && (
-                  <div className="absolute left-0 top-full z-50 w-64 pt-1.5">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-200/60">
-                      <p className="px-3 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Filter {cat.label} by State
-                      </p>
-                      <div className="max-h-72 overflow-y-auto pane-scroll space-y-0.5">
-                        {INDIAN_STATES.map((st) => {
-                          const isAll = st.slug === "all-openings";
-                          return (
-                            <button
-                              key={st.slug}
-                              type="button"
-                              onClick={() =>
-                                handleSelectState(cat.key, st.slug)
-                              }
-                              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
-                                isAll
-                                  ? "bg-blue-50 font-bold text-[#2557a7] hover:bg-blue-100"
-                                  : "font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2557a7]"
-                              }`}
-                            >
-                              <MapPin
-                                className={`h-3.5 w-3.5 shrink-0 ${
-                                  isAll
-                                    ? "text-[#2557a7]"
-                                    : "text-slate-400"
-                                }`}
-                              />
-                              <span>{st.label}</span>
-                            </button>
-                          );
-                        })}
+                    {isOpen && (
+                      <div className="absolute left-0 top-full z-50 w-64 pt-1.5">
+                        <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-200/60">
+                          <p className="px-3 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Filter {cat.label} by State
+                          </p>
+                          <div className="max-h-72 overflow-y-auto pane-scroll space-y-0.5">
+                            {INDIAN_STATES.map((st) => {
+                              const isAll = st.slug === "all-openings";
+                              return (
+                                <button
+                                  key={st.slug}
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectState(cat.key, st.slug)
+                                  }
+                                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                                    isAll
+                                      ? "bg-blue-50 font-bold text-[#2557a7] hover:bg-blue-100"
+                                      : "font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2557a7]"
+                                  }`}
+                                >
+                                  <MapPin
+                                    className={`h-3.5 w-3.5 shrink-0 ${
+                                      isAll
+                                        ? "text-[#2557a7]"
+                                        : "text-slate-400"
+                                    }`}
+                                  />
+                                  <span>{st.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
+                );
+              })}
+
+              <Link
+                href="/resources"
+                className={`relative px-3 py-2 text-sm font-semibold transition ${
+                  pathname === "/resources"
+                    ? "text-[#2557a7]"
+                    : "text-slate-700 hover:text-[#2557a7]"
+                }`}
+              >
+                Resources
+                {pathname === "/resources" && (
+                  <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-[#2557a7]" />
                 )}
-              </div>
-            );
-          })}
-
-          <Link
-            href="/resources"
-            className={`relative px-3 py-2 text-sm font-semibold transition ${
-              pathname === "/resources"
-                ? "text-[#2557a7]"
-                : "text-slate-700 hover:text-[#2557a7]"
-            }`}
-          >
-            Resources
-            {pathname === "/resources" && (
-              <span className="absolute inset-x-3 -bottom-[17px] h-0.5 rounded-full bg-[#2557a7]" />
-            )}
-          </Link>
-
-          {user && !isRecruiter && (
-            <Link
-              href="/seeker/dashboard"
-              className={`relative px-3 py-2 text-sm font-semibold transition ${
-                pathname.startsWith("/seeker")
-                  ? "text-[#2557a7]"
-                  : "text-slate-700 hover:text-[#2557a7]"
-              }`}
-            >
-              My Applications
-            </Link>
-          )}
-          {user && isRecruiter && (
-            <Link
-              href="/recruiter/dashboard"
-              className={`relative px-3 py-2 text-sm font-semibold transition ${
-                pathname.startsWith("/recruiter")
-                  ? "text-[#2557a7]"
-                  : "text-slate-700 hover:text-[#2557a7]"
-              }`}
-            >
-              Dashboard
-            </Link>
+              </Link>
+            </>
           )}
         </nav>
 
@@ -202,19 +248,9 @@ export function Navbar() {
               Login
             </Link>
           ) : (
-            <>
-              {isRecruiter && (
-                <Link
-                  href="/recruiter/jobs/new"
-                  className="flex items-center gap-1.5 rounded-full bg-[#2557a7] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#164081]"
-                >
-                  <PlusCircle className="h-4 w-4" />
-                  Post a Job
-                </Link>
-              )}
-              <div className="relative">
-                <button
-                  onClick={() => setMenuOpen((o) => !o)}
+            <div className="relative">
+              <button
+                onClick={() => setMenuOpen((o) => !o)}
                   className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-semibold text-slate-800 transition hover:border-slate-300 hover:bg-slate-100"
                 >
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2557a7] text-xs font-bold text-white">
@@ -258,20 +294,33 @@ export function Navbar() {
                       className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
                     >
                       <LayoutDashboard className="h-4 w-4 text-slate-500" />
-                      {isRecruiter ? "Recruiter Dashboard" : "Seeker Dashboard"}
+                      {isRecruiter ? "Recruiter Dashboard" : "My Applications"}
                     </Link>
                     {!isRecruiter && (
-                      <Link
-                        href="/seeker/dashboard?tab=profile"
-                        onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                      >
-                        <User className="h-4 w-4 text-slate-500" />
-                        Profile & Resume
-                      </Link>
+                      <>
+                        <Link
+                          href="/seeker/dashboard?tab=saved"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                        >
+                          <Bookmark className="h-4 w-4 text-slate-500" />
+                          Saved Jobs
+                        </Link>
+                        <Link
+                          href="/seeker/dashboard?tab=profile"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                        >
+                          <User className="h-4 w-4 text-slate-500" />
+                          Profile & Resume
+                        </Link>
+                      </>
                     )}
                     <button
-                      onClick={handleSignOut}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setConfirmSignOutOpen(true);
+                      }}
                       className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm font-medium text-rose-600 hover:bg-rose-50"
                     >
                       <LogOut className="h-4 w-4" />
@@ -280,7 +329,6 @@ export function Navbar() {
                   </div>
                 )}
               </div>
-            </>
           )}
         </div>
 
@@ -296,8 +344,39 @@ export function Navbar() {
 
       {/* Mobile drawer with expandable State dropdowns for Jobs, Internship, Walk-in */}
       {mobileOpen && (
-        <div className="max-h-[80vh] overflow-y-auto border-t border-slate-200 bg-white px-4 py-4 md:hidden">
+        <div className="mx-auto mt-2 max-h-[80vh] max-w-7xl overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-4 shadow-xl backdrop-blur-xl md:hidden">
           <div className="flex flex-col gap-1.5">
+            {isRecruiter ? (
+              <>
+                {[
+                  { label: "Dashboard", href: "/recruiter/dashboard" },
+                  { label: "Post a Job", href: "/recruiter/jobs/new" },
+                  { label: "My Jobs", href: "/recruiter/dashboard?tab=jobs" },
+                  { label: "Candidates", href: "/recruiter/candidates" },
+                  { label: "Company Profile", href: "/recruiter/dashboard?tab=company" },
+                ].map((item) => (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <div className="my-2 h-px bg-slate-100" />
+                <button
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setConfirmSignOutOpen(true);
+                  }}
+                  className="rounded-lg px-3 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
             {NAV_CATEGORIES.map((cat) => {
               const expanded = mobileExpanded === cat.key;
               return (
@@ -373,19 +452,10 @@ export function Navbar() {
                 >
                   {isRecruiter ? "Recruiter Dashboard" : "Seeker Dashboard"}
                 </Link>
-                {isRecruiter && (
-                  <Link
-                    href="/recruiter/jobs/new"
-                    onClick={() => setMobileOpen(false)}
-                    className="rounded-lg bg-[#2557a7] px-3 py-2 text-center text-sm font-semibold text-white"
-                  >
-                    Post a Job
-                  </Link>
-                )}
                 <button
                   onClick={() => {
                     setMobileOpen(false);
-                    handleSignOut();
+                    setConfirmSignOutOpen(true);
                   }}
                   className="rounded-lg px-3 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
                 >
@@ -393,9 +463,67 @@ export function Navbar() {
                 </button>
               </>
             )}
+              </>
+            )}
           </div>
         </div>
       )}
     </header>
+
+    {/* Sign Out Confirmation Popup with smooth in/out transition */}
+    <AnimatePresence>
+      {confirmSignOutOpen && (
+        <motion.div
+          key="signout-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={() => setConfirmSignOutOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            key="signout-dialog"
+            initial={{ opacity: 0, scale: 0.92, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+            transition={{ type: "spring", stiffness: 360, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl border border-white/60 bg-white p-6 text-center shadow-2xl"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <LogOut className="h-6 w-6" />
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Sign out of Jobrole?
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Are you sure you want to sign out of{" "}
+              <span className="font-semibold text-slate-800">
+                {profile?.full_name || user?.email || "your account"}
+              </span>
+              ?
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmSignOutOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="rounded-xl bg-rose-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.98]"
+              >
+                Yes, Sign Out
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+    </>
   );
 }

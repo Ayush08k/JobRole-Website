@@ -29,9 +29,12 @@ create table if not exists public.profiles (
   bio text default '',
   skills text[] default '{}',
   experience_years integer default 0,
+  experiences jsonb not null default '[]'::jsonb,
+  certificates jsonb not null default '[]'::jsonb,
   company_name text default '',
   company_website text default '',
   resume_url text default '',
+  resume_filename text default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -41,6 +44,12 @@ alter table public.profiles
   add column if not exists email_verified boolean not null default false;
 alter table public.profiles
   add column if not exists email_verified_at timestamptz;
+alter table public.profiles
+  add column if not exists resume_filename text default '';
+alter table public.profiles
+  add column if not exists experiences jsonb not null default '[]'::jsonb;
+alter table public.profiles
+  add column if not exists certificates jsonb not null default '[]'::jsonb;
 
 -- 3. JOBS table (stores all Recruiter job postings with human-readable job_code)
 create table if not exists public.jobs (
@@ -110,6 +119,7 @@ create table if not exists public.applications (
   job_id uuid not null references public.jobs (id) on delete cascade,
   seeker_id uuid not null references public.profiles (id) on delete cascade,
   resume_url text not null default '',
+  resume_filename text default '',
   cover_letter text default '',
   expected_salary integer,
   notice_period text default 'Immediate',
@@ -118,6 +128,9 @@ create table if not exists public.applications (
   updated_at timestamptz not null default now(),
   unique (job_id, seeker_id)
 );
+
+alter table public.applications
+  add column if not exists resume_filename text default '';
 
 -- 5. SAVED JOBS table (stores bookmarked jobs per seeker)
 create table if not exists public.saved_jobs (

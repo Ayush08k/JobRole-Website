@@ -5,14 +5,16 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
-  FileText,
+  Download,
   Loader2,
   Mail,
   MapPin,
+  User,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
+import { CandidateProfileModal } from "@/components/CandidateProfileModal";
 import { STATUS_STYLES, formatRelativeDate } from "@/lib/config";
 import type { Application, ApplicationStatus, Job } from "@/lib/types";
 
@@ -23,6 +25,8 @@ export default function JobApplicantsPage() {
 
   const [job, setJob] = useState<Job | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [selectedCandidate, setSelectedCandidate] =
+    useState<Application | null>(null);
   const [loading, setLoading] = useState(configured);
 
   useEffect(() => {
@@ -151,14 +155,23 @@ export default function JobApplicantsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCandidate(app)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3.5 py-2 text-xs font-bold text-[#2557a7] hover:bg-blue-100"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      View Profile
+                    </button>
                     {app.resume_url && (
                       <a
                         href={app.resume_url}
                         target="_blank"
                         rel="noreferrer"
+                        download
                         className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200"
                       >
-                        <FileText className="h-3.5 w-3.5" />
+                        <Download className="h-3.5 w-3.5" />
                         Download Resume
                       </a>
                     )}
@@ -195,6 +208,11 @@ export default function JobApplicantsPage() {
           })}
         </div>
       )}
+
+      <CandidateProfileModal
+        application={selectedCandidate}
+        onClose={() => setSelectedCandidate(null)}
+      />
     </div>
   );
 }

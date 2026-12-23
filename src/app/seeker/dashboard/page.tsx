@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
 import { STATUS_STYLES, formatRelativeDate, formatSalary } from "@/lib/config";
+import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Application, Job } from "@/lib/types";
 
 function SeekerDashboardInner() {
@@ -33,6 +34,15 @@ function SeekerDashboardInner() {
   const [tab, setTab] = useState<"applications" | "saved" | "profile">(
     initialTab
   );
+
+  useEffect(() => {
+    const paramTab = searchParams.get("tab");
+    if (paramTab === "profile" || paramTab === "saved") {
+      setTab(paramTab);
+    } else {
+      setTab("applications");
+    }
+  }, [searchParams]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [savedJobs, setSavedJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(configured);
@@ -63,7 +73,22 @@ function SeekerDashboardInner() {
   }, [profile]);
 
   useEffect(() => {
-    if (!configured || !user) {
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem("jobrole_saved_jobs");
+          const ids: string[] = raw ? JSON.parse(raw) : [];
+          setSavedJobs(
+            LOCAL_PREVIEW_JOBS.filter((j) => ids.includes(j.id))
+          );
+        } catch {
+          setSavedJobs([]);
+        }
+      }
+      setLoading(false);
+      return;
+    }
+    if (!user) {
       setLoading(false);
       return;
     }
@@ -101,6 +126,7 @@ function SeekerDashboardInner() {
     try {
       const supabase = createClient();
       let resumeUrl = profile?.resume_url || "";
+      let resumeFilename = profile?.resume_filename || "";
 
       if (resumeFile) {
         const ext = resumeFile.name.split(".").pop() || "pdf";
@@ -111,6 +137,7 @@ function SeekerDashboardInner() {
         if (!uploadErr) {
           const { data } = supabase.storage.from("resumes").getPublicUrl(path);
           resumeUrl = data.publicUrl;
+          resumeFilename = resumeFile.name;
         }
       }
 
@@ -134,6 +161,7 @@ function SeekerDashboardInner() {
             skills,
             experience_years: Number(expYears) || 0,
             resume_url: resumeUrl,
+            resume_filename: resumeFilename,
           },
           { onConflict: "id" }
         );
@@ -152,7 +180,18 @@ function SeekerDashboardInner() {
   };
 
   const handleUnsave = async (jobId: string) => {
-    if (!configured || !user) return;
+    if (!configured) {
+      const next = savedJobs.filter((j) => j.id !== jobId);
+      setSavedJobs(next);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "jobrole_saved_jobs",
+          JSON.stringify(next.map((j) => j.id))
+        );
+      }
+      return;
+    }
+    if (!user) return;
     const supabase = createClient();
     const { error } = await supabase
       .from("saved_jobs")

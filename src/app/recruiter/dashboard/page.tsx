@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Briefcase,
   Building2,
@@ -24,9 +25,16 @@ interface JobWithCount extends Job {
   applicantCount: number;
 }
 
-export default function RecruiterDashboardPage() {
+function RecruiterDashboardInner() {
+  const searchParams = useSearchParams();
   const { user, profile, configured, refreshProfile } = useAuth();
-  const [tab, setTab] = useState<"jobs" | "company">("jobs");
+  const [tab, setTab] = useState<"jobs" | "company">(
+    searchParams.get("tab") === "company" ? "company" : "jobs"
+  );
+
+  useEffect(() => {
+    setTab(searchParams.get("tab") === "company" ? "company" : "jobs");
+  }, [searchParams]);
   const [jobs, setJobs] = useState<JobWithCount[]>([]);
   const [loading, setLoading] = useState(configured);
 
@@ -462,5 +470,19 @@ export default function RecruiterDashboardPage() {
         </form>
       )}
     </div>
+  );
+}
+
+export default function RecruiterDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-[#2557a7]" />
+        </div>
+      }
+    >
+      <RecruiterDashboardInner />
+    </Suspense>
   );
 }

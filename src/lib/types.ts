@@ -17,6 +17,23 @@ export type ApplicationStatus =
   | "rejected"
   | "hired";
 
+export interface ExperienceItem {
+  id: string;
+  role: string;
+  company: string;
+  duration: string;
+  description: string;
+}
+
+export interface CertificateItem {
+  id: string;
+  name: string;
+  company: string;
+  issue_date: string;
+  description: string;
+  drive_link: string;
+}
+
 export interface Profile {
   id: string;
   role: UserRole;
@@ -30,9 +47,12 @@ export interface Profile {
   bio?: string;
   skills?: string[];
   experience_years?: number;
+  experiences?: ExperienceItem[];
+  certificates?: CertificateItem[];
   company_name?: string;
   company_website?: string;
   resume_url?: string;
+  resume_filename?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -70,6 +90,7 @@ export interface Application {
   job_id: string;
   seeker_id: string;
   resume_url: string;
+  resume_filename?: string;
   cover_letter?: string;
   expected_salary?: number | null;
   notice_period?: string;
