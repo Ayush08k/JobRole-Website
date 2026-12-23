@@ -65,135 +65,135 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Left: Brand + Primary Nav */}
-        <div className="flex items-center gap-6 lg:gap-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        {/* Left: Smaller Logo */}
+        <div className="flex shrink-0 items-center md:flex-1">
           <Link href="/" className="flex items-center shrink-0">
             <img
               src="/jobrole-logo-horizontal.png"
               alt={`${SITE_NAME} Logo`}
-              className="h-9 w-auto object-contain sm:h-10"
+              className="h-6 w-auto object-contain sm:h-7"
             />
           </Link>
+        </div>
 
-          {/* Desktop Navigation: Jobs, Internship, Walk-in (with State dropdown) + Resources */}
-          <nav className="hidden items-center gap-1 md:flex">
-            {NAV_CATEGORIES.map((cat) => {
-              const isActive = pathname.startsWith(`/browse/${cat.key}`);
-              const isOpen = openDropdown === cat.key;
-              return (
-                <div
-                  key={cat.key}
-                  className="relative"
-                  onMouseEnter={() => setOpenDropdown(cat.key)}
-                  onMouseLeave={() => setOpenDropdown(null)}
+        {/* Center: Primary Navigation */}
+        <nav className="hidden items-center justify-center gap-1 md:flex">
+          {NAV_CATEGORIES.map((cat) => {
+            const isActive = pathname.startsWith(`/browse/${cat.key}`);
+            const isOpen = openDropdown === cat.key;
+            return (
+              <div
+                key={cat.key}
+                className="relative"
+                onMouseEnter={() => setOpenDropdown(cat.key)}
+                onMouseLeave={() => setOpenDropdown(null)}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenDropdown(isOpen ? null : cat.key)
+                  }
+                  className={`relative inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                    isActive || isOpen
+                      ? "text-[#2557a7]"
+                      : "text-slate-700 hover:text-[#2557a7]"
+                  }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenDropdown(isOpen ? null : cat.key)
-                    }
-                    className={`relative inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                      isActive || isOpen
-                        ? "text-[#2557a7]"
-                        : "text-slate-700 hover:text-[#2557a7]"
+                  {cat.label}
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      isOpen ? "rotate-180" : ""
                     }`}
-                  >
-                    {cat.label}
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 transition-transform ${
-                        isOpen ? "rotate-180" : ""
-                      }`}
-                    />
-                    {isActive && (
-                      <span className="absolute inset-x-3 -bottom-[17px] h-0.5 rounded-full bg-[#2557a7]" />
-                    )}
-                  </button>
+                  />
+                  {isActive && (
+                    <span className="absolute inset-x-3 -bottom-[17px] h-0.5 rounded-full bg-[#2557a7]" />
+                  )}
+                </button>
 
-                  {isOpen && (
-                    <div className="absolute left-0 top-full z-50 w-64 pt-1.5">
-                      <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-200/60">
-                        <p className="px-3 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Filter {cat.label} by State
-                        </p>
-                        <div className="max-h-72 overflow-y-auto pane-scroll space-y-0.5">
-                          {INDIAN_STATES.map((st) => {
-                            const isAll = st.slug === "all-openings";
-                            return (
-                              <button
-                                key={st.slug}
-                                type="button"
-                                onClick={() =>
-                                  handleSelectState(cat.key, st.slug)
-                                }
-                                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                {isOpen && (
+                  <div className="absolute left-0 top-full z-50 w-64 pt-1.5">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-200/60">
+                      <p className="px-3 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Filter {cat.label} by State
+                      </p>
+                      <div className="max-h-72 overflow-y-auto pane-scroll space-y-0.5">
+                        {INDIAN_STATES.map((st) => {
+                          const isAll = st.slug === "all-openings";
+                          return (
+                            <button
+                              key={st.slug}
+                              type="button"
+                              onClick={() =>
+                                handleSelectState(cat.key, st.slug)
+                              }
+                              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                                isAll
+                                  ? "bg-blue-50 font-bold text-[#2557a7] hover:bg-blue-100"
+                                  : "font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2557a7]"
+                              }`}
+                            >
+                              <MapPin
+                                className={`h-3.5 w-3.5 shrink-0 ${
                                   isAll
-                                    ? "bg-blue-50 font-bold text-[#2557a7] hover:bg-blue-100"
-                                    : "font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2557a7]"
+                                    ? "text-[#2557a7]"
+                                    : "text-slate-400"
                                 }`}
-                              >
-                                <MapPin
-                                  className={`h-3.5 w-3.5 shrink-0 ${
-                                    isAll
-                                      ? "text-[#2557a7]"
-                                      : "text-slate-400"
-                                  }`}
-                                />
-                                <span>{st.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                              />
+                              <span>{st.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
+          <Link
+            href="/resources"
+            className={`relative px-3 py-2 text-sm font-semibold transition ${
+              pathname === "/resources"
+                ? "text-[#2557a7]"
+                : "text-slate-700 hover:text-[#2557a7]"
+            }`}
+          >
+            Resources
+            {pathname === "/resources" && (
+              <span className="absolute inset-x-3 -bottom-[17px] h-0.5 rounded-full bg-[#2557a7]" />
+            )}
+          </Link>
+
+          {user && !isRecruiter && (
             <Link
-              href="/resources"
+              href="/seeker/dashboard"
               className={`relative px-3 py-2 text-sm font-semibold transition ${
-                pathname === "/resources"
+                pathname.startsWith("/seeker")
                   ? "text-[#2557a7]"
                   : "text-slate-700 hover:text-[#2557a7]"
               }`}
             >
-              Resources
-              {pathname === "/resources" && (
-                <span className="absolute inset-x-3 -bottom-[17px] h-0.5 rounded-full bg-[#2557a7]" />
-              )}
+              My Applications
             </Link>
-
-            {user && !isRecruiter && (
-              <Link
-                href="/seeker/dashboard"
-                className={`relative px-3 py-2 text-sm font-semibold transition ${
-                  pathname.startsWith("/seeker")
-                    ? "text-[#2557a7]"
-                    : "text-slate-700 hover:text-[#2557a7]"
-                }`}
-              >
-                My Applications
-              </Link>
-            )}
-            {user && isRecruiter && (
-              <Link
-                href="/recruiter/dashboard"
-                className={`relative px-3 py-2 text-sm font-semibold transition ${
-                  pathname.startsWith("/recruiter")
-                    ? "text-[#2557a7]"
-                    : "text-slate-700 hover:text-[#2557a7]"
-                }`}
-              >
-                Recruiter Dashboard
-              </Link>
-            )}
-          </nav>
-        </div>
+          )}
+          {user && isRecruiter && (
+            <Link
+              href="/recruiter/dashboard"
+              className={`relative px-3 py-2 text-sm font-semibold transition ${
+                pathname.startsWith("/recruiter")
+                  ? "text-[#2557a7]"
+                  : "text-slate-700 hover:text-[#2557a7]"
+              }`}
+            >
+              Dashboard
+            </Link>
+          )}
+        </nav>
 
         {/* Right: Single Login button when logged out */}
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center justify-end gap-3 md:flex md:flex-1">
           {!user ? (
             <Link
               href="/login"
