@@ -30,7 +30,6 @@ import {
   LiquidWaveDivider,
 } from "./LiquidMotion";
 import {
-  INDIAN_STATES,
   POPULAR_ROLES,
   STATE_CITY_MAP,
   formatRelativeDate,
@@ -275,27 +274,6 @@ export function JobBoard({
                 : " across India & remote"}
             </p>
           </LiquidReveal>
-
-          {initialCategory && (
-            <div className="no-scrollbar mx-auto mt-5 flex max-w-4xl items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible">
-              {INDIAN_STATES.map((st) => {
-                const active = (initialStateSlug || "all-openings") === st.slug;
-                return (
-                  <Link
-                    key={st.slug}
-                    href={`/browse/${initialCategory}/${st.slug}`}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                      active
-                        ? "bg-[#2557a7] text-white shadow-sm"
-                        : "border border-slate-200 bg-white text-slate-700 hover:border-[#2557a7] hover:text-[#2557a7]"
-                    }`}
-                  >
-                    {st.label}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
 
           {/* Search Pill Bar */}
           <form
