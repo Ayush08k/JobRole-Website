@@ -4,8 +4,16 @@
 -- Run this entire script in your Supabase SQL Editor.
 -- ============================================================
 
--- 1. Enable UUID extension
+-- 1. Enable UUID extension & Job ID sequence (e.g., JOB-2026-1001)
 create extension if not exists "pgcrypto";
+create sequence if not exists public.job_code_seq start with 1001;
+
+create or replace function public.generate_job_code()
+returns text
+language sql
+as $$
+  select 'JOB-' || extract(year from now())::int::text || '-' || lpad(nextval('public.job_code_seq')::text, 4, '0');
+$$;
 
 -- 2. PROFILES table (stores all Job Seeker & Recruiter profile/company form data)
 create table if not exists public.profiles (
@@ -26,9 +34,10 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
--- 3. JOBS table (stores all Recruiter job postings)
+-- 3. JOBS table (stores all Recruiter job postings with human-readable job_code)
 create table if not exists public.jobs (
   id uuid primary key default gen_random_uuid(),
+  job_code text not null unique default public.generate_job_code(),
   recruiter_id uuid not null references public.profiles (id) on delete cascade,
   title text not null,
   company_name text not null,
@@ -50,6 +59,30 @@ create table if not exists public.jobs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Ensure existing tables get job_code column + backfill if upgraded
+alter table public.jobs
+  add column if not exists job_code text unique default public.generate_job_code();
+
+update public.jobs
+set job_code = public.generate_job_code()
+where job_code is null or job_code = '';
+
+create or replace function public.ensure_job_code()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.job_code is null or new.job_code = '' then
+    new.job_code := public.generate_job_code();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_jobs_code on public.jobs;
+create trigger set_jobs_code before insert on public.jobs
+  for each row execute procedure public.ensure_job_code();
 
 -- 4. APPLICATIONS table (stores all Job Seeker applications & statuses)
 create table if not exists public.applications (
@@ -132,6 +165,7 @@ create trigger set_applications_updated_at before update on public.applications
 
 -- 8. Indexes for fast search & joins
 create index if not exists idx_jobs_status_created on public.jobs (status, created_at desc);
+create index if not exists idx_jobs_code on public.jobs (job_code);
 create index if not exists idx_jobs_recruiter on public.jobs (recruiter_id);
 create index if not exists idx_jobs_location on public.jobs using gin (to_tsvector('english', location));
 create index if not exists idx_jobs_title on public.jobs using gin (to_tsvector('english', title || ' ' || company_name));

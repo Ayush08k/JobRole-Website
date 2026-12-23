@@ -81,6 +81,9 @@ export default function JobApplicantsPage() {
         </h1>
         {job && (
           <p className="mt-1 text-sm text-slate-600">
+            <span className="mr-2 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
+              Job ID: {job.job_code || job.id.slice(0, 8).toUpperCase()}
+            </span>
             {job.company_name} • {job.location} ({job.work_mode})
           </p>
         )}

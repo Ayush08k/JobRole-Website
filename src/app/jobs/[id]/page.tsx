@@ -18,7 +18,6 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ApplyModal } from "@/components/ApplyModal";
-import { SAMPLE_JOBS } from "@/lib/sample-jobs";
 import { formatRelativeDate, formatSalary } from "@/lib/config";
 import type { Job } from "@/lib/types";
 
@@ -28,20 +27,12 @@ export default function JobDetailPage() {
   const { user, configured } = useAuth();
 
   const [job, setJob] = useState<Job | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(configured);
   const [applied, setApplied] = useState(false);
   const [showApply, setShowApply] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-    const sampleMatch = SAMPLE_JOBS.find((j) => j.id === id);
-    if (sampleMatch) {
-      setJob(sampleMatch);
-      setLoading(false);
-      return;
-    }
-
-    if (!configured) {
+    if (!id || !configured) {
       setLoading(false);
       return;
     }
@@ -113,6 +104,11 @@ export default function JobDetailPage() {
                 {job.company_name.charAt(0).toUpperCase()}
               </div>
               <div>
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="rounded bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold text-slate-700">
+                    Job ID: {job.job_code || job.id.slice(0, 8).toUpperCase()}
+                  </span>
+                </div>
                 <h1 className="text-2xl font-extrabold text-slate-900">
                   {job.title}
                 </h1>

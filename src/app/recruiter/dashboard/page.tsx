@@ -278,6 +278,9 @@ export default function RecruiterDashboardPage() {
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                        {job.job_code || job.id.slice(0, 8).toUpperCase()}
+                      </span>
                       <Link
                         href={`/jobs/${job.id}`}
                         className="text-base font-bold text-slate-900 hover:text-[#2557a7] hover:underline"

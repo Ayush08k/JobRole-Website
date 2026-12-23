@@ -62,25 +62,29 @@ export default function NewJobPage() {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const { error: insertError } = await supabase.from("jobs").insert({
-        recruiter_id: user.id,
-        title: title.trim(),
-        company_name: (companyName || profile?.company_name || "").trim(),
-        location: location.trim(),
-        work_mode: workMode,
-        job_type: jobType,
-        experience_min: Number(expMin) || 0,
-        experience_max: Number(expMax) || 2,
-        salary_min: salaryMin ? Number(salaryMin) : null,
-        salary_max: salaryMax ? Number(salaryMax) : null,
-        currency: "INR",
-        openings: Number(openings) || 1,
-        skills,
-        description: description.trim(),
-        responsibilities,
-        requirements,
-        status: "open",
-      });
+      const { data: created, error: insertError } = await supabase
+        .from("jobs")
+        .insert({
+          recruiter_id: user.id,
+          title: title.trim(),
+          company_name: (companyName || profile?.company_name || "").trim(),
+          location: location.trim(),
+          work_mode: workMode,
+          job_type: jobType,
+          experience_min: Number(expMin) || 0,
+          experience_max: Number(expMax) || 2,
+          salary_min: salaryMin ? Number(salaryMin) : null,
+          salary_max: salaryMax ? Number(salaryMax) : null,
+          currency: "INR",
+          openings: Number(openings) || 1,
+          skills,
+          description: description.trim(),
+          responsibilities,
+          requirements,
+          status: "open",
+        })
+        .select("id, job_code")
+        .single();
 
       if (insertError) {
         setError(insertError.message);
@@ -88,7 +92,10 @@ export default function NewJobPage() {
         return;
       }
 
-      router.push("/recruiter/dashboard");
+      const codeParam = created?.job_code
+        ? `?created=${encodeURIComponent(created.job_code)}`
+        : "";
+      router.push(`/recruiter/dashboard${codeParam}`);
       router.refresh();
     } catch {
       setError("Failed to post job. Please try again.");

@@ -274,12 +274,19 @@ function SeekerDashboardInner() {
                   className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center"
                 >
                   <div>
-                    <Link
-                      href={`/jobs/${app.job_id}`}
-                      className="text-base font-bold text-slate-900 hover:text-[#2557a7] hover:underline"
-                    >
-                      {app.job?.title || "Job Role"}
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {app.job?.job_code && (
+                        <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                          {app.job.job_code}
+                        </span>
+                      )}
+                      <Link
+                        href={`/jobs/${app.job_id}`}
+                        className="text-base font-bold text-slate-900 hover:text-[#2557a7] hover:underline"
+                      >
+                        {app.job?.title || "Job Role"}
+                      </Link>
+                    </div>
                     <p className="mt-0.5 text-sm text-slate-600">
                       {app.job?.company_name} • {app.job?.location}
                     </p>
@@ -330,7 +337,10 @@ function SeekerDashboardInner() {
                 className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5"
               >
                 <div>
-                  <h3 className="font-bold text-slate-900">{job.title}</h3>
+                  <span className="inline-block rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                    {job.job_code || job.id.slice(0, 8).toUpperCase()}
+                  </span>
+                  <h3 className="mt-1 font-bold text-slate-900">{job.title}</h3>
                   <p className="text-sm text-slate-600">
                     {job.company_name} • {job.location}
                   </p>

@@ -36,6 +36,7 @@ export interface Profile {
 
 export interface Job {
   id: string;
+  job_code: string;
   recruiter_id: string;
   title: string;
   company_name: string;

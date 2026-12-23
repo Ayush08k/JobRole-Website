@@ -26,7 +26,6 @@ import {
   LiquidReveal,
   LiquidWaveDivider,
 } from "./LiquidMotion";
-import { SAMPLE_JOBS } from "@/lib/sample-jobs";
 import {
   POPULAR_ROLES,
   formatRelativeDate,
@@ -36,8 +35,9 @@ import type { Job, JobType, WorkMode } from "@/lib/types";
 
 export function JobBoard() {
   const { user, profile, configured } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>(SAMPLE_JOBS);
-  const [usingLiveData, setUsingLiveData] = useState(false);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [loadingJobs, setLoadingJobs] = useState(configured);
+  const [fetchError, setFetchError] = useState("");
 
   // Search & filter states (Naukri + Indeed style)
   const [keyword, setKeyword] = useState("");
@@ -46,13 +46,16 @@ export function JobBoard() {
   const [workModeFilter, setWorkModeFilter] = useState<WorkMode | "all">("all");
   const [jobTypeFilter, setJobTypeFilter] = useState<JobType | "all">("all");
 
-  const [selectedJobId, setSelectedJobId] = useState<string>(SAMPLE_JOBS[0].id);
+  const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
   const [applyTarget, setApplyTarget] = useState<Job | null>(null);
 
   useEffect(() => {
-    if (!configured) return;
+    if (!configured) {
+      setLoadingJobs(false);
+      return;
+    }
     const supabase = createClient();
 
     supabase
@@ -61,11 +64,16 @@ export function JobBoard() {
       .eq("status", "open")
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
-        if (!error && data && data.length > 0) {
-          setJobs(data as Job[]);
-          setSelectedJobId(data[0].id);
-          setUsingLiveData(true);
+        if (error) {
+          setFetchError(error.message);
+        } else if (data) {
+          const rows = data as Job[];
+          setJobs(rows);
+          if (rows.length > 0) {
+            setSelectedJobId(rows[0].id);
+          }
         }
+        setLoadingJobs(false);
       });
   }, [configured]);
 
@@ -97,6 +105,7 @@ export function JobBoard() {
     return jobs.filter((job) => {
       if (q) {
         const hay = [
+          job.job_code,
           job.title,
           job.company_name,
           job.description,
@@ -144,7 +153,7 @@ export function JobBoard() {
     else next.add(jobId);
     setSavedIds(next);
 
-    if (configured && user && !jobId.startsWith("sample-")) {
+    if (configured && user) {
       const supabase = createClient();
       if (alreadySaved) {
         await supabase
@@ -202,7 +211,7 @@ export function JobBoard() {
                 type="text"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Job title, skills, or company"
+                placeholder="Job title, skills, company, or Job ID"
                 className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-500 outline-none"
               />
             </div>
@@ -315,11 +324,9 @@ export function JobBoard() {
               Showing{" "}
               <span className="text-slate-900">{filteredJobs.length}</span>{" "}
               {filteredJobs.length === 1 ? "job" : "jobs"}
-              {!usingLiveData && (
-                <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                  SAMPLE LISTINGS
-                </span>
-              )}
+              <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#2557a7]">
+                LIVE SUPABASE DB
+              </span>
             </div>
           </div>
         </div>
@@ -334,21 +341,49 @@ export function JobBoard() {
           </div>
         )}
 
-        {filteredJobs.length === 0 ? (
+        {loadingJobs ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+            <p className="text-sm font-semibold text-slate-600">
+              Loading live jobs from Supabase database...
+            </p>
+          </div>
+        ) : fetchError ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
+            <h2 className="text-base font-bold text-rose-800">
+              Could not load jobs from Supabase
+            </h2>
+            <p className="mt-1 text-sm text-rose-700">{fetchError}</p>
+          </div>
+        ) : filteredJobs.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
             <Briefcase className="mx-auto h-10 w-10 text-slate-300" />
             <h2 className="mt-3 text-lg font-bold text-slate-900">
-              No matching jobs found
+              {jobs.length === 0
+                ? "No jobs in database yet"
+                : "No matching jobs found"}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Try adjusting your search keywords, location, or filters.
+              {jobs.length === 0
+                ? configured
+                  ? "Sign in as a Recruiter to post the first job, or run supabase/seed.sql in your Supabase SQL Editor."
+                  : "Connect your Supabase project in .env.local to fetch and display live jobs from the database."
+                : "Try adjusting your search keywords, Job ID, location, or filters."}
             </p>
-            <button
-              onClick={resetFilters}
-              className="mt-4 rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
-            >
-              Reset all filters
-            </button>
+            {jobs.length === 0 ? (
+              <Link
+                href="/recruiter/jobs/new"
+                className="mt-4 inline-block rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
+              >
+                Post a Job
+              </Link>
+            ) : (
+              <button
+                onClick={resetFilters}
+                className="mt-4 rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
+              >
+                Reset all filters
+              </button>
+            )}
           </div>
         ) : (
           /* Indeed-Style Split Pane Layout */
@@ -373,6 +408,9 @@ export function JobBoard() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
+                            {job.job_code || job.id.slice(0, 8).toUpperCase()}
+                          </span>
                           {job.is_featured && (
                             <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#2557a7]">
                               <Zap className="h-3 w-3" />
@@ -490,6 +528,11 @@ export function JobBoard() {
                           {selectedJob.company_name.charAt(0).toUpperCase()}
                         </div>
                         <div>
+                          <div className="mb-1 flex items-center gap-2">
+                            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                              Job ID: {selectedJob.job_code || selectedJob.id.slice(0, 8).toUpperCase()}
+                            </span>
+                          </div>
                           <h2 className="text-xl font-extrabold text-slate-900">
                             {selectedJob.title}
                           </h2>

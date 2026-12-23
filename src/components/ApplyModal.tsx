@@ -29,21 +29,16 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
-  const isSample = job.id.startsWith("sample-");
   const isRecruiter = profile?.role === "recruiter";
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    if (!configured || isSample) {
-      // Simulate clean success in demo mode
-      setSubmitting(true);
-      setTimeout(() => {
-        setSubmitting(false);
-        setSuccess(true);
-        onApplied?.(job.id);
-      }, 500);
+    if (!configured) {
+      setError(
+        "Supabase is not configured yet. Add your project keys to .env.local to submit applications to the database."
+      );
       return;
     }
 
@@ -127,6 +122,9 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
               Apply for {job.title}
             </h2>
             <p className="text-sm text-slate-500">
+              <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700">
+                {job.job_code || job.id.slice(0, 8).toUpperCase()}
+              </span>
               {job.company_name} • {job.location}
             </p>
           </div>
@@ -147,9 +145,13 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                 Application Submitted!
               </h3>
               <p className="text-sm text-slate-600">
-                {configured && !isSample
-                  ? `Your application for ${job.company_name} has been sent. Track its status in your Seeker Dashboard.`
-                  : "Demo Mode: Connect Supabase in .env.local to store real applications and uploaded resumes."}
+                Your application for{" "}
+                <strong>{job.company_name}</strong> (Job ID:{" "}
+                <span className="font-mono font-semibold">
+                  {job.job_code || job.id.slice(0, 8).toUpperCase()}
+                </span>
+                ) has been saved to the database. Track its status in your
+                Seeker Dashboard.
               </p>
               <div className="flex justify-center gap-3 pt-2">
                 {user && !isRecruiter && (
