@@ -22,6 +22,8 @@ export interface Profile {
   full_name: string;
   email: string;
   phone?: string;
+  email_verified?: boolean;
+  email_verified_at?: string;
   location?: string;
   headline?: string;
   bio?: string;

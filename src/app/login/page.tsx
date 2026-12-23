@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
+  Phone,
   ShieldCheck,
   User,
   UserCheck,
@@ -38,10 +40,19 @@ function UnifiedAuthContent() {
   const [role, setRole] = useState<UserRole>(initialRole);
 
   const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
+  // Inline Email OTP verification states (Register mode)
+  const [otpSent, setOtpSent] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpNotice, setOtpNotice] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -50,16 +61,126 @@ function UnifiedAuthContent() {
   const isRecruiter = role === "recruiter";
   const isRegister = mode === "register";
 
+  const resetOtpState = () => {
+    setOtpSent(false);
+    setEmailVerified(false);
+    setOtp("");
+    setOtpNotice("");
+  };
+
   const switchMode = (nextMode: "login" | "register") => {
     setMode(nextMode);
     setError("");
     setSuccessMsg("");
+    setOtpNotice("");
   };
 
   const switchRole = (nextRole: UserRole) => {
     setRole(nextRole);
     setError("");
     setSuccessMsg("");
+  };
+
+  // Step 1 (Register): Send Email OTP using free Supabase Auth
+  const handleSendEmailOtp = async () => {
+    setError("");
+    setOtpNotice("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setError("Please enter a valid email address before sending OTP.");
+      return;
+    }
+
+    if (!configured) {
+      setError(
+        "Supabase is not configured yet. Add your project keys to .env.local to send Email OTPs."
+      );
+      return;
+    }
+
+    setSendingOtp(true);
+    try {
+      const supabase = createClient();
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: trimmedEmail,
+        options: {
+          shouldCreateUser: true,
+          data: {
+            full_name: fullName.trim(),
+            phone: phone.trim(),
+            role,
+            company_name: isRecruiter ? companyName.trim() : "",
+          },
+        },
+      });
+
+      if (otpError) {
+        setError(otpError.message);
+      } else {
+        setOtpSent(true);
+        setOtpNotice(
+          `6-digit OTP sent to ${trimmedEmail}. Enter it below and click Verify.`
+        );
+      }
+    } catch {
+      setError("Failed to send OTP. Please try again.");
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  // Step 2 (Register): Verify 6-digit Email OTP
+  const handleVerifyEmailOtp = async () => {
+    setError("");
+    setOtpNotice("");
+
+    if (otp.trim().length < 6) {
+      setError("Please enter the 6-digit OTP sent to your email.");
+      return;
+    }
+
+    if (!configured) {
+      setError("Supabase is not configured yet.");
+      return;
+    }
+
+    setVerifyingOtp(true);
+    try {
+      const supabase = createClient();
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: otp.trim(),
+        type: "email",
+      });
+
+      if (verifyError) {
+        setError(verifyError.message);
+      } else {
+        setEmailVerified(true);
+        setOtpNotice("Email verified successfully!");
+        // Persist verified status immediately if session exists
+        if (data.user) {
+          await supabase.from("profiles").upsert(
+            {
+              id: data.user.id,
+              email: email.trim(),
+              full_name: fullName.trim(),
+              phone: phone.trim(),
+              role,
+              company_name: isRecruiter ? companyName.trim() : "",
+              email_verified: true,
+              email_verified_at: new Date().toISOString(),
+            },
+            { onConflict: "id" }
+          );
+        }
+      }
+    } catch {
+      setError("Invalid or expired OTP. Please request a new one.");
+    } finally {
+      setVerifyingOtp(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -74,9 +195,21 @@ function UnifiedAuthContent() {
       return;
     }
 
-    if (isRegister && password.length < 6) {
-      setError("Password must be at least 6 characters long.");
-      return;
+    if (isRegister) {
+      if (!phone.trim()) {
+        setError("Please enter your phone number.");
+        return;
+      }
+      if (!emailVerified) {
+        setError(
+          "Please verify your email address using the Send OTP and Verify buttons first."
+        );
+        return;
+      }
+      if (password.length < 6) {
+        setError("Password must be at least 6 characters long.");
+        return;
+      }
     }
 
     setLoading(true);
@@ -84,51 +217,50 @@ function UnifiedAuthContent() {
       const supabase = createClient();
 
       if (isRegister) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
+        // User already verified email via OTP (session active) — now set password & save full profile
+        const { data: userData, error: updateError } =
+          await supabase.auth.updateUser({
+            password,
             data: {
               full_name: fullName.trim(),
+              phone: phone.trim(),
               role,
               company_name: isRecruiter ? companyName.trim() : "",
             },
-          },
-        });
+          });
 
-        if (signUpError) {
-          setError(signUpError.message);
+        if (updateError) {
+          setError(updateError.message);
           setLoading(false);
           return;
         }
 
-        if (data.session && data.user) {
+        const authUser = userData.user;
+        if (authUser) {
           await supabase.from("profiles").upsert(
             {
-              id: data.user.id,
+              id: authUser.id,
               email: email.trim(),
               full_name: fullName.trim(),
+              phone: phone.trim(),
               role,
               company_name: isRecruiter ? companyName.trim() : "",
+              email_verified: true,
+              email_verified_at: new Date().toISOString(),
             },
             { onConflict: "id" }
           );
-          await refreshProfile();
-          if (redirectPath && role === "seeker") {
-            router.push(redirectPath);
-          } else {
-            router.push(
-              isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
-            );
-          }
-          router.refresh();
+        }
+
+        await refreshProfile();
+        if (redirectPath && role === "seeker") {
+          router.push(redirectPath);
         } else {
-          setSuccessMsg(
-            `Registered as a ${
-              isRecruiter ? "Recruiter" : "Job Seeker"
-            }! Please confirm your email from your inbox, then sign in.`
+          router.push(
+            isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
           );
         }
+        router.refresh();
       } else {
         const { data, error: signInError } =
           await supabase.auth.signInWithPassword({
@@ -142,7 +274,7 @@ function UnifiedAuthContent() {
           return;
         }
 
-        // Strict RBAC check: verify the account's database role matches the selected role
+        // Strict RBAC check
         let actualRole: UserRole | null = null;
         if (data.user) {
           const { data: prof } = await supabase
@@ -162,7 +294,6 @@ function UnifiedAuthContent() {
         }
 
         if (actualRole && actualRole !== role) {
-          // Block cross-role login immediately
           await supabase.auth.signOut();
           setError(
             role === "recruiter"
@@ -219,9 +350,8 @@ function UnifiedAuthContent() {
           <ConfigBanner compact />
         </div>
 
-        {/* Main Card with 2 Sections: Login | Register */}
         <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-6 shadow-xl shadow-slate-200/50 backdrop-blur-xs sm:p-8">
-          {/* Section Switcher: Login vs Register */}
+          {/* 2 Sections: Login | Register */}
           <div className="mb-6 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5">
             <button
               type="button"
@@ -290,23 +420,20 @@ function UnifiedAuthContent() {
           {successMsg ? (
             <div className="space-y-4 py-6 text-center">
               <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
-              <h2 className="text-lg font-bold text-slate-900">
-                Verify your email
-              </h2>
               <p className="text-sm text-slate-600">{successMsg}</p>
-              <button
-                type="button"
-                onClick={() => switchMode("login")}
-                className="rounded-xl bg-[#2557a7] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#164081]"
-              >
-                Switch to Login
-              </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
                   {error}
+                </div>
+              )}
+
+              {otpNotice && (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{otpNotice}</span>
                 </div>
               )}
 
@@ -327,6 +454,29 @@ function UnifiedAuthContent() {
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="Enter your full name"
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {isRegister && (
+                <div>
+                  <label
+                    htmlFor="phone"
+                    className="mb-1.5 block text-sm font-semibold text-slate-700"
+                  >
+                    Phone Number
+                  </label>
+                  <div className="relative">
+                    <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="phone"
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
                       className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
                     />
                   </div>
@@ -356,28 +506,98 @@ function UnifiedAuthContent() {
                 </div>
               )}
 
+              {/* Email field (with inline Send OTP button on Register) */}
               <div>
-                <label
-                  htmlFor="email"
-                  className="mb-1.5 block text-sm font-semibold text-slate-700"
-                >
-                  {isRecruiter ? "Work Email Address" : "Email Address"}
-                </label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={
-                      isRecruiter ? "hr@company.com" : "you@example.com"
-                    }
-                    className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
-                  />
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label
+                    htmlFor="email"
+                    className="text-sm font-semibold text-slate-700"
+                  >
+                    {isRecruiter ? "Work Email Address" : "Email Address"}
+                  </label>
+                  {isRegister && emailVerified && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Verified
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="email"
+                      type="email"
+                      required
+                      disabled={isRegister && emailVerified}
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (isRegister && (otpSent || emailVerified)) {
+                          resetOtpState();
+                        }
+                      }}
+                      placeholder={
+                        isRecruiter ? "hr@company.com" : "you@example.com"
+                      }
+                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50 disabled:text-slate-600"
+                    />
+                  </div>
+                  {isRegister && !emailVerified && (
+                    <button
+                      type="button"
+                      onClick={handleSendEmailOtp}
+                      disabled={sendingOtp || !email.trim()}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2557a7] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#164081] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {sendingOtp && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      {otpSent ? "Resend" : "Send OTP"}
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {/* Email Verification OTP field with Verify button (Register mode) */}
+              {isRegister && !emailVerified && (
+                <div>
+                  <label
+                    htmlFor="emailOtp"
+                    className="mb-1.5 block text-sm font-semibold text-slate-700"
+                  >
+                    Email Verification OTP
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="emailOtp"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otp}
+                        onChange={(e) =>
+                          setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                        }
+                        placeholder="Enter 6-digit OTP"
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 font-mono text-sm font-semibold tracking-[0.25em] text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleVerifyEmailOtp}
+                      disabled={verifyingOtp || otp.length < 6}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {verifyingOtp && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      Verify
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
@@ -385,7 +605,7 @@ function UnifiedAuthContent() {
                     htmlFor="password"
                     className="text-sm font-semibold text-slate-700"
                   >
-                    Password
+                    {isRegister ? "Set Password" : "Password"}
                   </label>
                   {!isRegister && (
                     <Link

@@ -21,7 +21,9 @@ create table if not exists public.profiles (
   role text not null check (role in ('seeker', 'recruiter')) default 'seeker',
   full_name text not null default '',
   email text not null default '',
-  phone text default '',
+  phone text not null default '',
+  email_verified boolean not null default false,
+  email_verified_at timestamptz,
   location text default '',
   headline text default '',
   bio text default '',
@@ -33,6 +35,12 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Safe idempotent migration for existing databases
+alter table public.profiles
+  add column if not exists email_verified boolean not null default false;
+alter table public.profiles
+  add column if not exists email_verified_at timestamptz;
 
 -- 3. JOBS table (stores all Recruiter job postings with human-readable job_code)
 create table if not exists public.jobs (
@@ -108,29 +116,37 @@ create table if not exists public.saved_jobs (
   unique (job_id, seeker_id)
 );
 
--- 6. Auto-create profile trigger on signup (stores full_name, role, company_name, email)
+-- 6. Auto-create profile trigger on signup (stores full_name, role, phone, company_name, email_verified)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer set search_path = public
 as $$
 begin
-  insert into public.profiles (id, email, full_name, role, company_name)
+  insert into public.profiles (
+    id, email, full_name, phone, role, company_name, email_verified, email_verified_at
+  )
   values (
     new.id,
     coalesce(new.email, ''),
     coalesce(new.raw_user_meta_data ->> 'full_name', ''),
+    coalesce(new.raw_user_meta_data ->> 'phone', ''),
     case
       when (new.raw_user_meta_data ->> 'role') in ('seeker', 'recruiter')
         then (new.raw_user_meta_data ->> 'role')
       else 'seeker'
     end,
-    coalesce(new.raw_user_meta_data ->> 'company_name', '')
+    coalesce(new.raw_user_meta_data ->> 'company_name', ''),
+    (new.email_confirmed_at is not null),
+    new.email_confirmed_at
   )
   on conflict (id) do update set
     email = excluded.email,
     full_name = case when excluded.full_name <> '' then excluded.full_name else public.profiles.full_name end,
-    company_name = case when excluded.company_name <> '' then excluded.company_name else public.profiles.company_name end;
+    phone = case when excluded.phone <> '' then excluded.phone else public.profiles.phone end,
+    company_name = case when excluded.company_name <> '' then excluded.company_name else public.profiles.company_name end,
+    email_verified = (public.profiles.email_verified or excluded.email_verified),
+    email_verified_at = coalesce(public.profiles.email_verified_at, excluded.email_verified_at);
   return new;
 end;
 $$;

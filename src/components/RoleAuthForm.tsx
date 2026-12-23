@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
+  Phone,
   ShieldCheck,
   Sparkles,
   User,
@@ -37,13 +39,99 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
   const isRegister = mode === "register";
 
   const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpNotice, setOtpNotice] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+
+  const handleSendOtp = async () => {
+    setError("");
+    setOtpNotice("");
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setError("Please enter a valid email address first.");
+      return;
+    }
+    if (!configured) {
+      setError("Supabase is not configured yet. Add your keys to .env.local.");
+      return;
+    }
+    setSendingOtp(true);
+    try {
+      const supabase = createClient();
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: trimmed,
+        options: {
+          shouldCreateUser: true,
+          data: {
+            full_name: fullName.trim(),
+            phone: phone.trim(),
+            role,
+            company_name: isRecruiter ? companyName.trim() : "",
+          },
+        },
+      });
+      if (otpError) {
+        setError(otpError.message);
+      } else {
+        setOtpSent(true);
+        setOtpNotice(`6-digit OTP sent to ${trimmed}. Enter it below and click Verify.`);
+      }
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setError("");
+    setOtpNotice("");
+    if (otp.trim().length < 6) {
+      setError("Please enter the 6-digit OTP code.");
+      return;
+    }
+    setVerifyingOtp(true);
+    try {
+      const supabase = createClient();
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: otp.trim(),
+        type: "email",
+      });
+      if (verifyError) {
+        setError(verifyError.message);
+      } else {
+        setEmailVerified(true);
+        setOtpNotice("Email verified successfully!");
+        if (data.user) {
+          await supabase.from("profiles").upsert(
+            {
+              id: data.user.id,
+              email: email.trim(),
+              full_name: fullName.trim(),
+              phone: phone.trim(),
+              role,
+              company_name: isRecruiter ? companyName.trim() : "",
+              email_verified: true,
+              email_verified_at: new Date().toISOString(),
+            },
+            { onConflict: "id" }
+          );
+        }
+      }
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,6 +145,11 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
       return;
     }
 
+    if (isRegister && !emailVerified) {
+      setError("Please verify your email address using Send OTP and Verify first.");
+      return;
+    }
+
     if (isRegister && password.length < 6) {
       setError("Password must be at least 6 characters long.");
       return;
@@ -67,44 +160,41 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
       const supabase = createClient();
 
       if (isRegister) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
+        const { data: userData, error: updateError } =
+          await supabase.auth.updateUser({
+            password,
             data: {
               full_name: fullName.trim(),
+              phone: phone.trim(),
               role,
               company_name: isRecruiter ? companyName.trim() : "",
             },
-          },
-        });
-        if (signUpError) {
-          setError(signUpError.message);
+          });
+        if (updateError) {
+          setError(updateError.message);
           setLoading(false);
           return;
         }
-        if (data.session && data.user) {
-          // Explicitly upsert into public.profiles so all signup form fields are persisted immediately
+        if (userData.user) {
           await supabase.from("profiles").upsert(
             {
-              id: data.user.id,
+              id: userData.user.id,
               email: email.trim(),
               full_name: fullName.trim(),
+              phone: phone.trim(),
               role,
               company_name: isRecruiter ? companyName.trim() : "",
+              email_verified: true,
+              email_verified_at: new Date().toISOString(),
             },
             { onConflict: "id" }
           );
-          await refreshProfile();
-          router.push(
-            isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
-          );
-          router.refresh();
-        } else {
-          setSuccessMsg(
-            "Account created! Check your email inbox to confirm your account, then sign in."
-          );
         }
+        await refreshProfile();
+        router.push(
+          isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
+        );
+        router.refresh();
       } else {
         const { data, error: signInError } =
           await supabase.auth.signInWithPassword({
@@ -331,6 +421,12 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
                     {error}
                   </div>
                 )}
+                {otpNotice && (
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{otpNotice}</span>
+                  </div>
+                )}
 
                 {isRegister && (
                   <div>
@@ -351,6 +447,29 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
                         placeholder={
                           isRecruiter ? "Your full name" : "Enter your name"
                         }
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {isRegister && (
+                  <div>
+                    <label
+                      htmlFor="phone"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Phone Number
+                    </label>
+                    <div className="relative">
+                      <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="phone"
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
                         className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -381,27 +500,98 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
                 )}
 
                 <div>
-                  <label
-                    htmlFor="email"
-                    className="mb-1.5 block text-sm font-semibold text-slate-700"
-                  >
-                    {isRecruiter ? "Work Email Address" : "Email Address"}
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder={
-                        isRecruiter ? "hr@company.com" : "you@example.com"
-                      }
-                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
-                    />
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label
+                      htmlFor="email"
+                      className="text-sm font-semibold text-slate-700"
+                    >
+                      {isRecruiter ? "Work Email Address" : "Email Address"}
+                    </label>
+                    {isRegister && emailVerified && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Verified
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="email"
+                        type="email"
+                        required
+                        disabled={isRegister && emailVerified}
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (isRegister && (otpSent || emailVerified)) {
+                            setOtpSent(false);
+                            setEmailVerified(false);
+                            setOtp("");
+                            setOtpNotice("");
+                          }
+                        }}
+                        placeholder={
+                          isRecruiter ? "hr@company.com" : "you@example.com"
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
+                      />
+                    </div>
+                    {isRegister && !emailVerified && (
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={sendingOtp || !email.trim()}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2557a7] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#164081] disabled:opacity-60"
+                      >
+                        {sendingOtp && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        {otpSent ? "Resend" : "Send OTP"}
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {isRegister && !emailVerified && (
+                  <div>
+                    <label
+                      htmlFor="roleEmailOtp"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Email Verification OTP
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          id="roleEmailOtp"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={otp}
+                          onChange={(e) =>
+                            setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                          }
+                          placeholder="Enter 6-digit OTP"
+                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 font-mono text-sm font-semibold tracking-[0.25em] text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleVerifyOtp}
+                        disabled={verifyingOtp || otp.length < 6}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {verifyingOtp && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        Verify
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
