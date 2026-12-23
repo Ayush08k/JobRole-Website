@@ -107,5 +107,33 @@ begin
     array['Build reusable UI widgets and fix frontend bugs.','Learn production coding standards and Git workflows.'],
     array['Final-year student or recent graduate in CS/IT.','Solid foundation in JavaScript, HTML, CSS, and React.'],
     8, false, 'open'
+  ),
+  (
+    v_recruiter_id,
+    'Walk-in Drive: Technical Support & Operations Associate',
+    'Infosys BPM',
+    'Noida, Delhi NCR',
+    'On-site',
+    'Walk-in',
+    0, 2, 320000, 500000, 'INR',
+    array['Communication','Troubleshooting','Excel','Customer Support'],
+    'Open walk-in interview drive this week at our Noida Sector 62 campus. Bring 2 copies of your updated resume and a valid ID.',
+    array['Handle technical queries and troubleshoot client workflows.','Document resolutions accurately in the ticketing system.'],
+    array['Any graduate with strong communication skills.','Comfortable working from the Noida office.'],
+    15, false, 'open'
+  ),
+  (
+    v_recruiter_id,
+    'Walk-in Interview: Sales & Business Development Executive',
+    'HDFC Life',
+    'Mumbai, Maharashtra',
+    'On-site',
+    'Walk-in',
+    0, 3, 360000, 650000, 'INR',
+    array['Sales','Client Relations','Negotiation','CRM'],
+    'Direct walk-in interviews for energetic sales executives in Mumbai. Immediate offer letters for shortlisted candidates.',
+    array['Build and manage client relationships across Mumbai.','Meet monthly acquisition and advisory targets.'],
+    array['Graduate in any stream.','0-3 years in B2C or financial services sales.'],
+    10, false, 'open'
   );
 end $$;

@@ -72,6 +72,18 @@ create table if not exists public.jobs (
 alter table public.jobs
   add column if not exists job_code text unique default public.generate_job_code();
 
+-- Ensure existing tables get state column for fast state filtering (Jobs / Internship / Walk-in)
+alter table public.jobs
+  add column if not exists state text default '';
+
+-- Ensure existing jobs table allows 'Walk-in' in job_type check constraint
+alter table public.jobs drop constraint if exists jobs_job_type_check;
+alter table public.jobs add constraint jobs_job_type_check
+  check (job_type in ('Full-time', 'Part-time', 'Contract', 'Internship', 'Walk-in', 'Freelance'));
+
+-- Index for fast category (job_type) + state filtering
+create index if not exists idx_jobs_type_state on public.jobs (status, job_type, state);
+
 update public.jobs
 set job_code = public.generate_job_code()
 where job_code is null or job_code = '';
