@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Briefcase } from "lucide-react";
 import { SITE_NAME, SITE_DOMAIN, PARENT_DOMAIN } from "@/lib/config";
 
 export function Footer() {
@@ -8,13 +7,12 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
           <div className="col-span-2 md:col-span-1">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2557a7] text-white">
-                <Briefcase className="h-4 w-4" />
-              </div>
-              <span className="text-lg font-extrabold text-[#2557a7]">
-                {SITE_NAME}
-              </span>
+            <Link href="/" className="inline-flex items-center">
+              <img
+                src="/jobrole-logo-horizontal.png"
+                alt={`${SITE_NAME} Logo`}
+                className="h-8 w-auto object-contain"
+              />
             </Link>
             <p className="mt-3 text-sm text-slate-600">
               Find your next opportunity or hire top talent faster. A modern job

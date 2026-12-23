@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Briefcase,
   ChevronDown,
   LayoutDashboard,
   LogOut,
@@ -15,7 +14,19 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "./AuthProvider";
-import { INDIAN_STATES, SITE_NAME, SITE_DOMAIN } from "@/lib/config";
+import { INDIAN_STATES, SITE_NAME } from "@/lib/config";
+
+const AUTH_ROUTES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/seeker/login",
+  "/seeker/register",
+  "/seeker/forgot-password",
+  "/recruiter/login",
+  "/recruiter/register",
+  "/recruiter/forgot-password",
+];
 
 const NAV_CATEGORIES = [
   { key: "jobs", label: "Jobs" },
@@ -31,6 +42,11 @@ export function Navbar() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Hide navbar completely on login, sign up, and forgot-password pages
+  if (AUTH_ROUTES.some((route) => pathname === route)) {
+    return null;
+  }
 
   const isRecruiter = profile?.role === "recruiter";
 
@@ -52,18 +68,12 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Left: Brand + Primary Nav */}
         <div className="flex items-center gap-6 lg:gap-8">
-          <Link href="/" className="flex items-center gap-2 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2557a7] text-white shadow-sm transition group-hover:bg-[#164081]">
-              <Briefcase className="h-5 w-5" />
-            </div>
-            <div className="flex flex-col leading-none">
-              <span className="text-xl font-extrabold tracking-tight text-[#2557a7]">
-                {SITE_NAME}
-              </span>
-              <span className="hidden text-[10px] font-medium text-slate-500 sm:block">
-                {SITE_DOMAIN}
-              </span>
-            </div>
+          <Link href="/" className="flex items-center shrink-0">
+            <img
+              src="/jobrole-logo-horizontal.png"
+              alt={`${SITE_NAME} Logo`}
+              className="h-9 w-auto object-contain sm:h-10"
+            />
           </Link>
 
           {/* Desktop Navigation: Jobs, Internship, Walk-in (with State dropdown) + Resources */}

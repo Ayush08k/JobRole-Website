@@ -4,7 +4,6 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Briefcase,
   Building2,
   CheckCircle2,
   Eye,
@@ -328,13 +327,12 @@ function UnifiedAuthContent() {
       <LiquidReveal className="relative mx-auto max-w-lg">
         {/* Header */}
         <div className="mb-6 text-center">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2557a7] text-white shadow-sm">
-              <Briefcase className="h-5 w-5" />
-            </div>
-            <span className="text-2xl font-extrabold text-[#2557a7]">
-              {SITE_NAME}
-            </span>
+          <Link href="/" className="inline-flex flex-col items-center">
+            <img
+              src="/jobrole-logo-stacked.png"
+              alt={`${SITE_NAME} Logo`}
+              className="h-24 w-auto object-contain mix-blend-multiply sm:h-28"
+            />
           </Link>
           <p className="mt-1 text-xs font-medium text-slate-500">
             {SITE_DOMAIN}
