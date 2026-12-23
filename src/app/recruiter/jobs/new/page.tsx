@@ -1,0 +1,353 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Briefcase, Loader2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "@/components/AuthProvider";
+import { ConfigBanner } from "@/components/ConfigBanner";
+import type { JobType, WorkMode } from "@/lib/types";
+
+export default function NewJobPage() {
+  const router = useRouter();
+  const { user, profile, configured } = useAuth();
+
+  const [title, setTitle] = useState("");
+  const [companyName, setCompanyName] = useState(profile?.company_name || "");
+  const [location, setLocation] = useState("");
+  const [workMode, setWorkMode] = useState<WorkMode>("Hybrid");
+  const [jobType, setJobType] = useState<JobType>("Full-time");
+  const [expMin, setExpMin] = useState("0");
+  const [expMax, setExpMax] = useState("3");
+  const [salaryMin, setSalaryMin] = useState("");
+  const [salaryMax, setSalaryMax] = useState("");
+  const [openings, setOpenings] = useState("1");
+  const [skillsText, setSkillsText] = useState("");
+  const [description, setDescription] = useState("");
+  const [responsibilitiesText, setResponsibilitiesText] = useState("");
+  const [requirementsText, setRequirementsText] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    if (!configured) {
+      setError(
+        "Supabase is not configured yet. Add your project keys to .env.local to post live jobs."
+      );
+      return;
+    }
+
+    if (!user) {
+      setError("Please sign in as a Recruiter to post a job.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const supabase = createClient();
+      const skills = skillsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const responsibilities = responsibilitiesText
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const requirements = requirementsText
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const { error: insertError } = await supabase.from("jobs").insert({
+        recruiter_id: user.id,
+        title: title.trim(),
+        company_name: (companyName || profile?.company_name || "").trim(),
+        location: location.trim(),
+        work_mode: workMode,
+        job_type: jobType,
+        experience_min: Number(expMin) || 0,
+        experience_max: Number(expMax) || 2,
+        salary_min: salaryMin ? Number(salaryMin) : null,
+        salary_max: salaryMax ? Number(salaryMax) : null,
+        currency: "INR",
+        openings: Number(openings) || 1,
+        skills,
+        description: description.trim(),
+        responsibilities,
+        requirements,
+        status: "open",
+      });
+
+      if (insertError) {
+        setError(insertError.message);
+        setSubmitting(false);
+        return;
+      }
+
+      router.push("/recruiter/dashboard");
+      router.refresh();
+    } catch {
+      setError("Failed to post job. Please try again.");
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <Link
+        href="/recruiter/dashboard"
+        className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-[#2557a7]"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to Recruiter Dashboard
+      </Link>
+
+      <div className="mb-4">
+        <ConfigBanner compact />
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#2557a7]">
+            <Briefcase className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold text-slate-900">
+              Post a New Job
+            </h1>
+            <p className="text-sm text-slate-600">
+              Reach thousands of job seekers on Jobrole
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Job Title *
+              </label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Senior React Developer"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Company Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                placeholder="e.g., FreelanceAyush Tech Labs"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Location *
+              </label>
+              <input
+                type="text"
+                required
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g., Bengaluru / Remote"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Work Mode
+              </label>
+              <select
+                value={workMode}
+                onChange={(e) => setWorkMode(e.target.value as WorkMode)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              >
+                <option value="On-site">On-site</option>
+                <option value="Hybrid">Hybrid</option>
+                <option value="Remote">Remote</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Job Type
+              </label>
+              <select
+                value={jobType}
+                onChange={(e) => setJobType(e.target.value as JobType)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              >
+                <option value="Full-time">Full-time</option>
+                <option value="Part-time">Part-time</option>
+                <option value="Contract">Contract</option>
+                <option value="Internship">Internship</option>
+                <option value="Freelance">Freelance</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Min Experience (yrs)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={expMin}
+                onChange={(e) => setExpMin(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Max Experience (yrs)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={expMax}
+                onChange={(e) => setExpMax(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Min Annual Salary (₹)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={50000}
+                value={salaryMin}
+                onChange={(e) => setSalaryMin(e.target.value)}
+                placeholder="e.g., 800000"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Max Annual Salary (₹)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={50000}
+                value={salaryMax}
+                onChange={(e) => setSalaryMax(e.target.value)}
+                placeholder="e.g., 1600000"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Number of Openings
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={openings}
+                onChange={(e) => setOpenings(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Key Skills (comma separated)
+              </label>
+              <input
+                type="text"
+                value={skillsText}
+                onChange={(e) => setSkillsText(e.target.value)}
+                placeholder="React.js, Next.js, TypeScript"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              Job Description *
+            </label>
+            <textarea
+              rows={5}
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe the role, team, and what makes this opportunity exciting..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              Responsibilities (one per line, optional)
+            </label>
+            <textarea
+              rows={3}
+              value={responsibilitiesText}
+              onChange={(e) => setResponsibilitiesText(e.target.value)}
+              placeholder={"Build scalable frontend features\nCollaborate with designers and backend engineers"}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+              Requirements (one per line, optional)
+            </label>
+            <textarea
+              rows={3}
+              value={requirementsText}
+              onChange={(e) => setRequirementsText(e.target.value)}
+              placeholder={"2+ years experience with React/Next.js\nStrong SQL & API fundamentals"}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Link
+              href="/recruiter/dashboard"
+              className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#2557a7] px-7 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#164081] disabled:opacity-60"
+            >
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Publish Job
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

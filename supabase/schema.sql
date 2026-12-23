@@ -1,12 +1,13 @@
 -- ============================================================
--- Jobrole (jobrole.freelanceayush.co) — Supabase Database Schema
--- Run this entire script in your Supabase SQL Editor
+-- Jobrole (jobrole.freelanceayush.com) — Supabase Database Schema
+-- Safe to re-run anytime (idempotent).
+-- Run this entire script in your Supabase SQL Editor.
 -- ============================================================
 
--- 1. Enable UUID extension (usually already enabled)
+-- 1. Enable UUID extension
 create extension if not exists "pgcrypto";
 
--- 2. PROFILES table (extends auth.users)
+-- 2. PROFILES table (stores all Job Seeker & Recruiter profile/company form data)
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   role text not null check (role in ('seeker', 'recruiter')) default 'seeker',
@@ -25,7 +26,7 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
--- 3. JOBS table
+-- 3. JOBS table (stores all Recruiter job postings)
 create table if not exists public.jobs (
   id uuid primary key default gen_random_uuid(),
   recruiter_id uuid not null references public.profiles (id) on delete cascade,
@@ -50,7 +51,7 @@ create table if not exists public.jobs (
   updated_at timestamptz not null default now()
 );
 
--- 4. APPLICATIONS table
+-- 4. APPLICATIONS table (stores all Job Seeker applications & statuses)
 create table if not exists public.applications (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null references public.jobs (id) on delete cascade,
@@ -65,7 +66,7 @@ create table if not exists public.applications (
   unique (job_id, seeker_id)
 );
 
--- 5. SAVED JOBS table
+-- 5. SAVED JOBS table (stores bookmarked jobs per seeker)
 create table if not exists public.saved_jobs (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null references public.jobs (id) on delete cascade,
@@ -74,7 +75,7 @@ create table if not exists public.saved_jobs (
   unique (job_id, seeker_id)
 );
 
--- 6. Auto-create profile trigger on signup
+-- 6. Auto-create profile trigger on signup (stores full_name, role, company_name, email)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -93,7 +94,10 @@ begin
     end,
     coalesce(new.raw_user_meta_data ->> 'company_name', '')
   )
-  on conflict (id) do nothing;
+  on conflict (id) do update set
+    email = excluded.email,
+    full_name = case when excluded.full_name <> '' then excluded.full_name else public.profiles.full_name end,
+    company_name = case when excluded.company_name <> '' then excluded.company_name else public.profiles.company_name end;
   return new;
 end;
 $$;
@@ -126,7 +130,7 @@ drop trigger if exists set_applications_updated_at on public.applications;
 create trigger set_applications_updated_at before update on public.applications
   for each row execute procedure public.set_updated_at();
 
--- 8. Indexes for fast search
+-- 8. Indexes for fast search & joins
 create index if not exists idx_jobs_status_created on public.jobs (status, created_at desc);
 create index if not exists idx_jobs_recruiter on public.jobs (recruiter_id);
 create index if not exists idx_jobs_location on public.jobs using gin (to_tsvector('english', location));
@@ -141,27 +145,32 @@ alter table public.jobs enable row level security;
 alter table public.applications enable row level security;
 alter table public.saved_jobs enable row level security;
 
--- PROFILES policies
+-- PROFILES policies (idempotent)
+drop policy if exists "Public profiles are viewable by authenticated users" on public.profiles;
 create policy "Public profiles are viewable by authenticated users"
   on public.profiles for select
   to authenticated
   using (true);
 
+drop policy if exists "Users can insert their own profile" on public.profiles;
 create policy "Users can insert their own profile"
   on public.profiles for insert
   to authenticated
   with check (auth.uid() = id);
 
+drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
   on public.profiles for update
   to authenticated
   using (auth.uid() = id);
 
--- JOBS policies
+-- JOBS policies (idempotent)
+drop policy if exists "Anyone can view open jobs" on public.jobs;
 create policy "Anyone can view open jobs"
   on public.jobs for select
   using (status = 'open' or recruiter_id = auth.uid());
 
+drop policy if exists "Recruiters can create jobs" on public.jobs;
 create policy "Recruiters can create jobs"
   on public.jobs for insert
   to authenticated
@@ -173,17 +182,20 @@ create policy "Recruiters can create jobs"
     )
   );
 
+drop policy if exists "Recruiters can update own jobs" on public.jobs;
 create policy "Recruiters can update own jobs"
   on public.jobs for update
   to authenticated
   using (auth.uid() = recruiter_id);
 
+drop policy if exists "Recruiters can delete own jobs" on public.jobs;
 create policy "Recruiters can delete own jobs"
   on public.jobs for delete
   to authenticated
   using (auth.uid() = recruiter_id);
 
--- APPLICATIONS policies
+-- APPLICATIONS policies (idempotent)
+drop policy if exists "Seekers can view own applications" on public.applications;
 create policy "Seekers can view own applications"
   on public.applications for select
   to authenticated
@@ -195,6 +207,7 @@ create policy "Seekers can view own applications"
     )
   );
 
+drop policy if exists "Seekers can apply to open jobs" on public.applications;
 create policy "Seekers can apply to open jobs"
   on public.applications for insert
   to authenticated
@@ -206,6 +219,7 @@ create policy "Seekers can apply to open jobs"
     )
   );
 
+drop policy if exists "Recruiters can update applications for own jobs" on public.applications;
 create policy "Recruiters can update applications for own jobs"
   on public.applications for update
   to authenticated
@@ -216,7 +230,8 @@ create policy "Recruiters can update applications for own jobs"
     )
   );
 
--- SAVED JOBS policies
+-- SAVED JOBS policies (idempotent)
+drop policy if exists "Seekers can manage own saved jobs" on public.saved_jobs;
 create policy "Seekers can manage own saved jobs"
   on public.saved_jobs for all
   to authenticated
@@ -228,6 +243,7 @@ insert into storage.buckets (id, name, public)
 values ('resumes', 'resumes', true)
 on conflict (id) do nothing;
 
+drop policy if exists "Authenticated users can upload their resume" on storage.objects;
 create policy "Authenticated users can upload their resume"
   on storage.objects for insert
   to authenticated
@@ -236,6 +252,7 @@ create policy "Authenticated users can upload their resume"
     and (storage.foldername(name))[1] = auth.uid()::text
   );
 
+drop policy if exists "Users can update their own resume" on storage.objects;
 create policy "Users can update their own resume"
   on storage.objects for update
   to authenticated
@@ -244,6 +261,7 @@ create policy "Users can update their own resume"
     and (storage.foldername(name))[1] = auth.uid()::text
   );
 
+drop policy if exists "Anyone can read resumes from bucket" on storage.objects;
 create policy "Anyone can read resumes from bucket"
   on storage.objects for select
   using (bucket_id = 'resumes');

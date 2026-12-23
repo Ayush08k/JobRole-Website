@@ -1,0 +1,693 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Bookmark,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  IndianRupee,
+  MapPin,
+  Search,
+  Star,
+  Users,
+  Zap,
+  RotateCcw,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "./AuthProvider";
+import { ConfigBanner } from "./ConfigBanner";
+import { ApplyModal } from "./ApplyModal";
+import {
+  LiquidBlobBackdrop,
+  LiquidReveal,
+  LiquidWaveDivider,
+} from "./LiquidMotion";
+import { SAMPLE_JOBS } from "@/lib/sample-jobs";
+import {
+  POPULAR_ROLES,
+  formatRelativeDate,
+  formatSalary,
+} from "@/lib/config";
+import type { Job, JobType, WorkMode } from "@/lib/types";
+
+export function JobBoard() {
+  const { user, profile, configured } = useAuth();
+  const [jobs, setJobs] = useState<Job[]>(SAMPLE_JOBS);
+  const [usingLiveData, setUsingLiveData] = useState(false);
+
+  // Search & filter states (Naukri + Indeed style)
+  const [keyword, setKeyword] = useState("");
+  const [location, setLocation] = useState("");
+  const [expFilter, setExpFilter] = useState<string>("all");
+  const [workModeFilter, setWorkModeFilter] = useState<WorkMode | "all">("all");
+  const [jobTypeFilter, setJobTypeFilter] = useState<JobType | "all">("all");
+
+  const [selectedJobId, setSelectedJobId] = useState<string>(SAMPLE_JOBS[0].id);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
+  const [applyTarget, setApplyTarget] = useState<Job | null>(null);
+
+  useEffect(() => {
+    if (!configured) return;
+    const supabase = createClient();
+
+    supabase
+      .from("jobs")
+      .select("*")
+      .eq("status", "open")
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (!error && data && data.length > 0) {
+          setJobs(data as Job[]);
+          setSelectedJobId(data[0].id);
+          setUsingLiveData(true);
+        }
+      });
+  }, [configured]);
+
+  useEffect(() => {
+    if (!configured || !user) return;
+    const supabase = createClient();
+
+    supabase
+      .from("saved_jobs")
+      .select("job_id")
+      .eq("seeker_id", user.id)
+      .then(({ data }) => {
+        if (data) setSavedIds(new Set(data.map((d) => d.job_id)));
+      });
+
+    supabase
+      .from("applications")
+      .select("job_id")
+      .eq("seeker_id", user.id)
+      .then(({ data }) => {
+        if (data) setAppliedIds(new Set(data.map((d) => d.job_id)));
+      });
+  }, [configured, user]);
+
+  const filteredJobs = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    const loc = location.trim().toLowerCase();
+
+    return jobs.filter((job) => {
+      if (q) {
+        const hay = [
+          job.title,
+          job.company_name,
+          job.description,
+          ...(job.skills || []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (loc) {
+        const locHay = `${job.location} ${job.work_mode}`.toLowerCase();
+        if (!locHay.includes(loc)) return false;
+      }
+      if (workModeFilter !== "all" && job.work_mode !== workModeFilter) {
+        return false;
+      }
+      if (jobTypeFilter !== "all" && job.job_type !== jobTypeFilter) {
+        return false;
+      }
+      if (expFilter !== "all") {
+        const expNum = Number(expFilter);
+        if (expNum === 0 && job.experience_min > 1) return false;
+        if (expNum === 2 && (job.experience_max < 1 || job.experience_min > 3))
+          return false;
+        if (expNum === 5 && job.experience_max < 4) return false;
+      }
+      return true;
+    });
+  }, [jobs, keyword, location, workModeFilter, jobTypeFilter, expFilter]);
+
+  const selectedJob = useMemo(() => {
+    return (
+      filteredJobs.find((j) => j.id === selectedJobId) ||
+      filteredJobs[0] ||
+      null
+    );
+  }, [filteredJobs, selectedJobId]);
+
+  const toggleSave = async (jobId: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const next = new Set(savedIds);
+    const alreadySaved = next.has(jobId);
+
+    if (alreadySaved) next.delete(jobId);
+    else next.add(jobId);
+    setSavedIds(next);
+
+    if (configured && user && !jobId.startsWith("sample-")) {
+      const supabase = createClient();
+      if (alreadySaved) {
+        await supabase
+          .from("saved_jobs")
+          .delete()
+          .eq("job_id", jobId)
+          .eq("seeker_id", user.id);
+      } else {
+        await supabase
+          .from("saved_jobs")
+          .insert({ job_id: jobId, seeker_id: user.id });
+      }
+    }
+  };
+
+  const resetFilters = () => {
+    setKeyword("");
+    setLocation("");
+    setExpFilter("all");
+    setWorkModeFilter("all");
+    setJobTypeFilter("all");
+  };
+
+  const hasFilters =
+    Boolean(keyword) ||
+    Boolean(location) ||
+    expFilter !== "all" ||
+    workModeFilter !== "all" ||
+    jobTypeFilter !== "all";
+
+  return (
+    <div className="min-h-screen pb-14">
+      {/* Hero & Naukri-Style Floating Pill Search Bar with Liquid Flow Backdrop */}
+      <section className="relative overflow-hidden bg-white">
+        <LiquidBlobBackdrop variant="hero" />
+        <div className="relative mx-auto max-w-7xl px-4 pb-6 pt-10 sm:px-6 lg:px-8">
+          <LiquidReveal className="mx-auto max-w-3xl text-center">
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+              Find your <span className="text-[#2557a7]">dream job</span> now
+            </h1>
+            <p className="mt-2.5 text-sm text-slate-600 sm:text-base">
+              {jobs.length}+ active roles from top companies hiring across India
+              &amp; remote
+            </p>
+          </LiquidReveal>
+
+          {/* Search Pill Bar */}
+          <form
+            onSubmit={(e) => e.preventDefault()}
+            className="mx-auto mt-6 flex max-w-4xl flex-col gap-2 rounded-2xl border border-slate-300 bg-white p-2 shadow-md transition focus-within:border-[#2557a7] focus-within:ring-2 focus-within:ring-blue-100 md:flex-row md:items-center md:gap-0 md:rounded-full"
+          >
+            <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
+              <Search className="h-5 w-5 shrink-0 text-slate-400" />
+              <input
+                type="text"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="Job title, skills, or company"
+                className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-500 outline-none"
+              />
+            </div>
+
+            <div className="hidden h-7 w-px bg-slate-200 md:block" />
+
+            <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2 md:w-44 md:border-t-0">
+              <Briefcase className="h-4 w-4 shrink-0 text-slate-400" />
+              <select
+                value={expFilter}
+                onChange={(e) => setExpFilter(e.target.value)}
+                aria-label="Experience level"
+                className="w-full bg-transparent text-sm text-slate-700 outline-none"
+              >
+                <option value="all">Experience</option>
+                <option value="0">Fresher (0-1 yr)</option>
+                <option value="2">1 - 3 yrs</option>
+                <option value="5">4+ yrs</option>
+              </select>
+            </div>
+
+            <div className="hidden h-7 w-px bg-slate-200 md:block" />
+
+            <div className="flex flex-1 items-center gap-2.5 border-t border-slate-100 px-3 py-2 md:max-w-[230px] md:border-t-0">
+              <MapPin className="h-5 w-5 shrink-0 text-slate-400" />
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="City or remote"
+                className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-500 outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="rounded-xl bg-[#2557a7] px-7 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#164081] md:rounded-full"
+            >
+              Find jobs
+            </button>
+          </form>
+
+          {/* Popular Roles Quick Chips */}
+          <div className="mx-auto mt-4 flex max-w-4xl flex-wrap items-center justify-center gap-2">
+            <span className="text-xs font-semibold text-slate-500">
+              Popular:
+            </span>
+            {POPULAR_ROLES.slice(0, 6).map((role) => (
+              <button
+                key={role}
+                type="button"
+                onClick={() => setKeyword(role)}
+                className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-[#2557a7] hover:bg-blue-50 hover:text-[#2557a7]"
+              >
+                {role}
+              </button>
+            ))}
+          </div>
+
+          {/* Indeed-style Filter Row */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {(["all", "Remote", "Hybrid", "On-site"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setWorkModeFilter(mode)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    workModeFilter === mode
+                      ? "bg-[#2557a7] text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {mode === "all" ? "All Work Modes" : mode}
+                </button>
+              ))}
+
+              <span className="mx-1 h-4 w-px bg-slate-200" />
+
+              {(
+                ["all", "Full-time", "Internship", "Contract", "Part-time"] as const
+              ).map((jt) => (
+                <button
+                  key={jt}
+                  type="button"
+                  onClick={() => setJobTypeFilter(jt)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    jobTypeFilter === jt
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {jt === "all" ? "All Job Types" : jt}
+                </button>
+              ))}
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs font-semibold text-slate-500">
+              Showing{" "}
+              <span className="text-slate-900">{filteredJobs.length}</span>{" "}
+              {filteredJobs.length === 1 ? "job" : "jobs"}
+              {!usingLiveData && (
+                <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                  SAMPLE LISTINGS
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <LiquidWaveDivider fill="#f5f7fa" />
+      </section>
+
+      {/* Main Content */}
+      <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+        {!configured && (
+          <div className="mb-5">
+            <ConfigBanner compact />
+          </div>
+        )}
+
+        {filteredJobs.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+            <Briefcase className="mx-auto h-10 w-10 text-slate-300" />
+            <h2 className="mt-3 text-lg font-bold text-slate-900">
+              No matching jobs found
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Try adjusting your search keywords, location, or filters.
+            </p>
+            <button
+              onClick={resetFilters}
+              className="mt-4 rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
+            >
+              Reset all filters
+            </button>
+          </div>
+        ) : (
+          /* Indeed-Style Split Pane Layout */
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* LEFT PANE: Job Cards List */}
+            <div className="space-y-3 lg:col-span-5">
+              {filteredJobs.map((job, idx) => {
+                const isSelected = selectedJob?.id === job.id;
+                const isSaved = savedIds.has(job.id);
+                const isApplied = appliedIds.has(job.id);
+
+                return (
+                  <LiquidReveal key={job.id} delay={Math.min(idx * 0.04, 0.24)} y={16}>
+                  <article
+                    onClick={() => setSelectedJobId(job.id)}
+                    className={`cursor-pointer rounded-xl border bg-white p-4 transition duration-300 ${
+                      isSelected
+                        ? "border-[#2557a7] ring-1 ring-[#2557a7] shadow-md"
+                        : "border-slate-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {job.is_featured && (
+                            <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#2557a7]">
+                              <Zap className="h-3 w-3" />
+                              Featured
+                            </span>
+                          )}
+                          {isApplied && (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Applied
+                            </span>
+                          )}
+                        </div>
+                        <h2 className="mt-1 text-base font-bold text-slate-900 group-hover:underline">
+                          {job.title}
+                        </h2>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                          <span className="font-medium">{job.company_name}</span>
+                          {job.rating && (
+                            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-700">
+                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              {job.rating.toFixed(1)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => toggleSave(job.id, e)}
+                        aria-label="Save job"
+                        className={`rounded-lg p-1.5 transition ${
+                          isSaved
+                            ? "text-[#2557a7] bg-blue-50"
+                            : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        }`}
+                      >
+                        <Bookmark
+                          className={`h-4 w-4 ${isSaved ? "fill-[#2557a7]" : ""}`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                        {job.location} ({job.work_mode})
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Briefcase className="h-3.5 w-3.5 text-slate-400" />
+                        {job.experience_min}-{job.experience_max} yrs
+                      </span>
+                    </div>
+
+                    {/* Highlight Pills */}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">
+                        <IndianRupee className="h-3 w-3" />
+                        {formatSalary(
+                          job.salary_min,
+                          job.salary_max,
+                          job.currency
+                        ).replace("₹", "")}
+                      </span>
+                      <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                        {job.job_type}
+                      </span>
+                    </div>
+
+                    {/* Skills (Naukri style) */}
+                    {job.skills && job.skills.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {job.skills.slice(0, 4).map((skill) => (
+                          <span
+                            key={skill}
+                            className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-600"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        Posted {formatRelativeDate(job.created_at)}
+                      </span>
+                      <Link
+                        href={`/jobs/${job.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-semibold text-[#2557a7] hover:underline lg:hidden"
+                      >
+                        View details →
+                      </Link>
+                      {typeof job.applicants_count === "number" && (
+                        <span>{job.applicants_count} applicants</span>
+                      )}
+                    </div>
+                  </article>
+                  </LiquidReveal>
+                );
+              })}
+            </div>
+
+            {/* RIGHT PANE: Sticky Indeed-Style Full Job Detail Panel */}
+            {selectedJob && (
+              <aside className="hidden lg:col-span-7 lg:block">
+                <div className="pane-scroll sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  {/* Sticky Header */}
+                  <div className="border-b border-slate-200 bg-white p-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-extrabold text-[#2557a7]">
+                          {selectedJob.company_name.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <h2 className="text-xl font-extrabold text-slate-900">
+                            {selectedJob.title}
+                          </h2>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                            <span className="font-semibold text-[#2557a7]">
+                              {selectedJob.company_name}
+                            </span>
+                            {selectedJob.rating && (
+                              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                {selectedJob.rating.toFixed(1)}
+                                {selectedJob.reviews_count && (
+                                  <span className="text-slate-500">
+                                    ({selectedJob.reviews_count.toLocaleString()})
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {selectedJob.location} • {selectedJob.work_mode}
+                          </p>
+                        </div>
+                      </div>
+
+                      <Link
+                        href={`/jobs/${selectedJob.id}`}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        Full page
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="mt-5 flex flex-wrap items-center gap-3">
+                      {appliedIds.has(selectedJob.id) ? (
+                        <span className="inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-5 py-2.5 text-sm font-bold text-emerald-700 border border-emerald-200">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Already Applied
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setApplyTarget(selectedJob)}
+                          className="rounded-lg bg-[#2557a7] px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#164081]"
+                        >
+                          {profile?.role === "recruiter"
+                            ? "Switch to Seeker to Apply"
+                            : "Apply now"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleSave(selectedJob.id)}
+                        className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition ${
+                          savedIds.has(selectedJob.id)
+                            ? "border-[#2557a7] bg-blue-50 text-[#2557a7]"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <Bookmark
+                          className={`h-4 w-4 ${
+                            savedIds.has(selectedJob.id) ? "fill-[#2557a7]" : ""
+                          }`}
+                        />
+                        {savedIds.has(selectedJob.id) ? "Saved" : "Save"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Body */}
+                  <div className="space-y-6 p-6">
+                    {/* Job Insights Grid */}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl bg-slate-50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          Salary
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-slate-900">
+                          {formatSalary(
+                            selectedJob.salary_min,
+                            selectedJob.salary_max,
+                            selectedJob.currency
+                          )}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          Experience
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-slate-900">
+                          {selectedJob.experience_min} -{" "}
+                          {selectedJob.experience_max} Years
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          Job Type
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-slate-900">
+                          {selectedJob.job_type}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Key Skills */}
+                    {selectedJob.skills && selectedJob.skills.length > 0 && (
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Key Skills
+                        </h3>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {selectedJob.skills.map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2557a7]"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Full Description */}
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        Full job description
+                      </h3>
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                        {selectedJob.description}
+                      </p>
+                    </div>
+
+                    {selectedJob.responsibilities &&
+                      selectedJob.responsibilities.length > 0 && (
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            Key Responsibilities
+                          </h3>
+                          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+                            {selectedJob.responsibilities.map((item, i) => (
+                              <li key={i}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                    {selectedJob.requirements &&
+                      selectedJob.requirements.length > 0 && (
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            Requirements
+                          </h3>
+                          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+                            {selectedJob.requirements.map((item, i) => (
+                              <li key={i}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                    {/* Company Meta */}
+                    <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                      <div className="flex items-center gap-2.5 text-slate-700">
+                        <Building2 className="h-5 w-5 text-slate-500" />
+                        <span>
+                          Openings:{" "}
+                          <strong className="text-slate-900">
+                            {selectedJob.openings}
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-slate-600">
+                        <Users className="h-4 w-4 text-slate-400" />
+                        <span>
+                          Posted {formatRelativeDate(selectedJob.created_at)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            )}
+          </div>
+        )}
+      </div>
+
+      {applyTarget && (
+        <ApplyModal
+          job={applyTarget}
+          onClose={() => setApplyTarget(null)}
+          onApplied={(jobId) => {
+            setAppliedIds((prev) => new Set(prev).add(jobId));
+          }}
+        />
+      )}
+    </div>
+  );
+}

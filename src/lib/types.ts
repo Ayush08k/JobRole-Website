@@ -1,0 +1,84 @@
+export type UserRole = "seeker" | "recruiter";
+
+export type WorkMode = "On-site" | "Hybrid" | "Remote";
+
+export type JobType =
+  | "Full-time"
+  | "Part-time"
+  | "Contract"
+  | "Internship"
+  | "Freelance";
+
+export type ApplicationStatus =
+  | "applied"
+  | "shortlisted"
+  | "interview"
+  | "rejected"
+  | "hired";
+
+export interface Profile {
+  id: string;
+  role: UserRole;
+  full_name: string;
+  email: string;
+  phone?: string;
+  location?: string;
+  headline?: string;
+  bio?: string;
+  skills?: string[];
+  experience_years?: number;
+  company_name?: string;
+  company_website?: string;
+  resume_url?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Job {
+  id: string;
+  recruiter_id: string;
+  title: string;
+  company_name: string;
+  location: string;
+  work_mode: WorkMode;
+  job_type: JobType;
+  experience_min: number;
+  experience_max: number;
+  salary_min: number | null;
+  salary_max: number | null;
+  currency: string;
+  skills: string[];
+  description: string;
+  responsibilities?: string[];
+  requirements?: string[];
+  openings: number;
+  is_featured?: boolean;
+  status: "open" | "closed";
+  created_at: string;
+  updated_at?: string;
+  rating?: number;
+  reviews_count?: number;
+  applicants_count?: number;
+}
+
+export interface Application {
+  id: string;
+  job_id: string;
+  seeker_id: string;
+  resume_url: string;
+  cover_letter?: string;
+  expected_salary?: number | null;
+  notice_period?: string;
+  status: ApplicationStatus;
+  created_at: string;
+  updated_at?: string;
+  job?: Job;
+  seeker?: Profile;
+}
+
+export interface SavedJob {
+  id: string;
+  job_id: string;
+  seeker_id: string;
+  created_at: string;
+}
