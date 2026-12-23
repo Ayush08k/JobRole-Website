@@ -170,24 +170,18 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                 </button>
               </div>
             </div>
-          ) : configured && !user ? (
+          ) : !user ? (
             <div className="space-y-4 py-4 text-center">
               <p className="text-sm text-slate-600">
-                Please sign in as a <strong>Job Seeker</strong> to apply for
-                this role and upload your resume.
+                Please login or register as a <strong>Job Seeker</strong> to
+                apply for this job.
               </p>
               <div className="flex justify-center gap-3">
                 <Link
-                  href={`/login?role=seeker&redirect=/jobs/${job.id}`}
+                  href={`/login?mode=login&role=seeker&redirect=/jobs/${job.id}`}
                   className="rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
                 >
-                  Login as Seeker
-                </Link>
-                <Link
-                  href="/register?role=seeker"
-                  className="rounded-lg bg-[#f05537] px-5 py-2 text-sm font-semibold text-white hover:bg-[#d94428]"
-                >
-                  Register Free
+                  Login / Register
                 </Link>
               </div>
             </div>

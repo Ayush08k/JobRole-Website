@@ -116,23 +116,37 @@ export function RoleAuthForm({ role, mode }: RoleAuthFormProps) {
           setLoading(false);
           return;
         }
-        await refreshProfile();
-
-        let targetRole: UserRole = role;
+        let actualRole: UserRole | null = null;
         if (data.user) {
           const { data: prof } = await supabase
             .from("profiles")
             .select("role")
             .eq("id", data.user.id)
-            .single();
+            .maybeSingle();
           if (prof?.role === "recruiter" || prof?.role === "seeker") {
-            targetRole = prof.role;
+            actualRole = prof.role;
+          } else if (
+            data.user.user_metadata?.role === "recruiter" ||
+            data.user.user_metadata?.role === "seeker"
+          ) {
+            actualRole = data.user.user_metadata.role;
           }
         }
+
+        if (actualRole && actualRole !== role) {
+          await supabase.auth.signOut();
+          setError(
+            role === "recruiter"
+              ? "Not registered as a Recruiter. This email is registered as a Job Seeker — please use the Job Seeker login."
+              : "Not registered as a Job Seeker. This email is registered as a Recruiter — please use the Recruiter login."
+          );
+          setLoading(false);
+          return;
+        }
+
+        await refreshProfile();
         router.push(
-          targetRole === "recruiter"
-            ? "/recruiter/dashboard"
-            : "/seeker/dashboard"
+          role === "recruiter" ? "/recruiter/dashboard" : "/seeker/dashboard"
         );
         router.refresh();
       }

@@ -173,32 +173,95 @@ create index if not exists idx_applications_job on public.applications (job_id);
 create index if not exists idx_applications_seeker on public.applications (seeker_id);
 create index if not exists idx_saved_jobs_seeker on public.saved_jobs (seeker_id);
 
--- 9. Enable Row Level Security (RLS)
+-- 9. RBAC Helper Functions (Strict Role-Based Access Control)
+create or replace function public.current_user_role()
+returns text
+language sql
+stable
+security definer set search_path = public
+as $$
+  select role from public.profiles where id = auth.uid();
+$$;
+
+create or replace function public.is_recruiter()
+returns boolean
+language sql
+stable
+security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'recruiter'
+  );
+$$;
+
+create or replace function public.is_seeker()
+returns boolean
+language sql
+stable
+security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'seeker'
+  );
+$$;
+
+-- Prevent any user from changing/escalating their own role after signup
+create or replace function public.prevent_role_change()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if old.role is distinct from new.role then
+    raise exception 'Role cannot be changed after account registration (RBAC enforced).';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_immutable_role on public.profiles;
+create trigger enforce_immutable_role
+  before update on public.profiles
+  for each row execute procedure public.prevent_role_change();
+
+-- 10. Enable Row Level Security (RLS)
 alter table public.profiles enable row level security;
 alter table public.jobs enable row level security;
 alter table public.applications enable row level security;
 alter table public.saved_jobs enable row level security;
 
--- PROFILES policies (idempotent)
+-- PROFILES policies (idempotent + RBAC)
 drop policy if exists "Public profiles are viewable by authenticated users" on public.profiles;
 create policy "Public profiles are viewable by authenticated users"
   on public.profiles for select
   to authenticated
-  using (true);
+  using (
+    id = auth.uid()
+    or public.is_recruiter()
+  );
 
 drop policy if exists "Users can insert their own profile" on public.profiles;
 create policy "Users can insert their own profile"
   on public.profiles for insert
   to authenticated
-  with check (auth.uid() = id);
+  with check (
+    auth.uid() = id
+    and role in ('seeker', 'recruiter')
+  );
 
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
   on public.profiles for update
   to authenticated
-  using (auth.uid() = id);
+  using (auth.uid() = id)
+  with check (
+    auth.uid() = id
+    and role = (select p.role from public.profiles p where p.id = auth.uid())
+  );
 
--- JOBS policies (idempotent)
+-- JOBS policies (idempotent + strict Recruiter-only writes)
 drop policy if exists "Anyone can view open jobs" on public.jobs;
 create policy "Anyone can view open jobs"
   on public.jobs for select
@@ -210,34 +273,43 @@ create policy "Recruiters can create jobs"
   to authenticated
   with check (
     auth.uid() = recruiter_id
-    and exists (
-      select 1 from public.profiles
-      where id = auth.uid() and role = 'recruiter'
-    )
+    and public.is_recruiter()
   );
 
 drop policy if exists "Recruiters can update own jobs" on public.jobs;
 create policy "Recruiters can update own jobs"
   on public.jobs for update
   to authenticated
-  using (auth.uid() = recruiter_id);
+  using (
+    auth.uid() = recruiter_id
+    and public.is_recruiter()
+  )
+  with check (
+    auth.uid() = recruiter_id
+    and public.is_recruiter()
+  );
 
 drop policy if exists "Recruiters can delete own jobs" on public.jobs;
 create policy "Recruiters can delete own jobs"
   on public.jobs for delete
   to authenticated
-  using (auth.uid() = recruiter_id);
+  using (
+    auth.uid() = recruiter_id
+    and public.is_recruiter()
+  );
 
--- APPLICATIONS policies (idempotent)
+-- APPLICATIONS policies (idempotent + strict Seeker-only apply, Recruiter-only status update)
 drop policy if exists "Seekers can view own applications" on public.applications;
 create policy "Seekers can view own applications"
   on public.applications for select
   to authenticated
   using (
-    seeker_id = auth.uid()
+    (seeker_id = auth.uid() and public.is_seeker())
     or exists (
       select 1 from public.jobs
-      where jobs.id = applications.job_id and jobs.recruiter_id = auth.uid()
+      where jobs.id = applications.job_id
+        and jobs.recruiter_id = auth.uid()
+        and public.is_recruiter()
     )
   );
 
@@ -247,9 +319,10 @@ create policy "Seekers can apply to open jobs"
   to authenticated
   with check (
     seeker_id = auth.uid()
+    and public.is_seeker()
     and exists (
-      select 1 from public.profiles
-      where id = auth.uid() and role = 'seeker'
+      select 1 from public.jobs
+      where jobs.id = applications.job_id and jobs.status = 'open'
     )
   );
 
@@ -258,19 +331,20 @@ create policy "Recruiters can update applications for own jobs"
   on public.applications for update
   to authenticated
   using (
-    exists (
+    public.is_recruiter()
+    and exists (
       select 1 from public.jobs
       where jobs.id = applications.job_id and jobs.recruiter_id = auth.uid()
     )
   );
 
--- SAVED JOBS policies (idempotent)
+-- SAVED JOBS policies (idempotent + strict Seeker-only)
 drop policy if exists "Seekers can manage own saved jobs" on public.saved_jobs;
 create policy "Seekers can manage own saved jobs"
   on public.saved_jobs for all
   to authenticated
-  using (seeker_id = auth.uid())
-  with check (seeker_id = auth.uid());
+  using (seeker_id = auth.uid() and public.is_seeker())
+  with check (seeker_id = auth.uid() and public.is_seeker());
 
 -- 10. STORAGE BUCKET for resumes
 insert into storage.buckets (id, name, public)

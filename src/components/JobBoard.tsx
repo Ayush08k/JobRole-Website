@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Bookmark,
   Briefcase,
@@ -35,6 +36,7 @@ import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job, JobType, WorkMode } from "@/lib/types";
 
 export function JobBoard() {
+  const router = useRouter();
   const { user, profile, configured } = useAuth();
   const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
   const [loadingJobs, setLoadingJobs] = useState(configured);
@@ -172,6 +174,14 @@ export function JobBoard() {
           .insert({ job_id: jobId, seeker_id: user.id });
       }
     }
+  };
+
+  const handleApplyClick = (job: Job) => {
+    if (!user) {
+      router.push(`/login?mode=login&role=seeker&redirect=/jobs/${job.id}`);
+      return;
+    }
+    setApplyTarget(job);
   };
 
   const resetFilters = () => {
@@ -582,10 +592,12 @@ export function JobBoard() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setApplyTarget(selectedJob)}
+                          onClick={() => handleApplyClick(selectedJob)}
                           className="rounded-lg bg-[#2557a7] px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#164081]"
                         >
-                          {profile?.role === "recruiter"
+                          {!user
+                            ? "Apply now"
+                            : profile?.role === "recruiter"
                             ? "Switch to Seeker to Apply"
                             : "Apply now"}
                         </button>

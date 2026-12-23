@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Briefcase,
-  Building2,
   ChevronDown,
   LogOut,
   Menu,
@@ -121,28 +120,12 @@ export function Navbar() {
         {/* Right: Actions */}
         <div className="hidden items-center gap-3 md:flex">
           {!user ? (
-            <>
-              <Link
-                href="/seeker/login"
-                className="rounded-full border border-[#2557a7] px-4 py-1.5 text-sm font-semibold text-[#2557a7] transition hover:bg-blue-50"
-              >
-                Seeker Login
-              </Link>
-              <Link
-                href="/seeker/register"
-                className="rounded-full bg-[#f05537] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#d94428]"
-              >
-                Register
-              </Link>
-              <span className="h-6 w-px bg-slate-200" />
-              <Link
-                href="/recruiter/login"
-                className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-[#1e3a8a]"
-              >
-                <Building2 className="h-4 w-4 text-slate-500" />
-                Employers / Post Job
-              </Link>
-            </>
+            <Link
+              href="/login"
+              className="rounded-full bg-[#2557a7] px-6 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#164081]"
+            >
+              Login
+            </Link>
           ) : (
             <>
               {isRecruiter && (
@@ -265,25 +248,11 @@ export function Navbar() {
               <>
                 <div className="my-2 h-px bg-slate-100" />
                 <Link
-                  href="/seeker/login"
+                  href="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="rounded-lg border border-[#2557a7] px-3 py-2 text-center text-sm font-semibold text-[#2557a7]"
+                  className="rounded-full bg-[#2557a7] px-4 py-2.5 text-center text-sm font-bold text-white"
                 >
-                  Job Seeker Login
-                </Link>
-                <Link
-                  href="/seeker/register"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-lg bg-[#f05537] px-3 py-2 text-center text-sm font-semibold text-white"
-                >
-                  Register as Job Seeker
-                </Link>
-                <Link
-                  href="/recruiter/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-lg bg-[#1e3a8a] px-3 py-2 text-center text-sm font-semibold text-white"
-                >
-                  Employer / Post a Job
+                  Login
                 </Link>
               </>
             ) : (

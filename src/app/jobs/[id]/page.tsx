@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Briefcase,
@@ -23,6 +23,7 @@ import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job } from "@/lib/types";
 
 export default function JobDetailPage() {
+  const router = useRouter();
   const params = useParams<{ id: string }>();
   const id = params?.id;
   const { user, configured } = useAuth();
@@ -153,7 +154,15 @@ export default function JobDetailPage() {
               </span>
             ) : (
               <button
-                onClick={() => setShowApply(true)}
+                onClick={() => {
+                  if (!user) {
+                    router.push(
+                      `/login?mode=login&role=seeker&redirect=/jobs/${job.id}`
+                    );
+                    return;
+                  }
+                  setShowApply(true);
+                }}
                 className="shrink-0 rounded-lg bg-[#2557a7] px-7 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#164081]"
               >
                 Apply Now
