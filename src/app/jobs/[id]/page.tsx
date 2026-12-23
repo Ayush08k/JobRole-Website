@@ -19,6 +19,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ApplyModal } from "@/components/ApplyModal";
 import { formatRelativeDate, formatSalary } from "@/lib/config";
+import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job } from "@/lib/types";
 
 export default function JobDetailPage() {
@@ -32,7 +33,12 @@ export default function JobDetailPage() {
   const [showApply, setShowApply] = useState(false);
 
   useEffect(() => {
-    if (!id || !configured) {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    if (!configured) {
+      setJob(LOCAL_PREVIEW_JOBS.find((j) => j.id === id) || null);
       setLoading(false);
       return;
     }

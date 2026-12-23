@@ -31,11 +31,12 @@ import {
   formatRelativeDate,
   formatSalary,
 } from "@/lib/config";
+import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job, JobType, WorkMode } from "@/lib/types";
 
 export function JobBoard() {
   const { user, profile, configured } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
   const [loadingJobs, setLoadingJobs] = useState(configured);
   const [fetchError, setFetchError] = useState("");
 
@@ -46,13 +47,17 @@ export function JobBoard() {
   const [workModeFilter, setWorkModeFilter] = useState<WorkMode | "all">("all");
   const [jobTypeFilter, setJobTypeFilter] = useState<JobType | "all">("all");
 
-  const [selectedJobId, setSelectedJobId] = useState<string>("");
+  const [selectedJobId, setSelectedJobId] = useState<string>(
+    configured ? "" : LOCAL_PREVIEW_JOBS[0].id
+  );
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
   const [applyTarget, setApplyTarget] = useState<Job | null>(null);
 
   useEffect(() => {
     if (!configured) {
+      setJobs(LOCAL_PREVIEW_JOBS);
+      setSelectedJobId(LOCAL_PREVIEW_JOBS[0].id);
       setLoadingJobs(false);
       return;
     }
@@ -325,7 +330,7 @@ export function JobBoard() {
               <span className="text-slate-900">{filteredJobs.length}</span>{" "}
               {filteredJobs.length === 1 ? "job" : "jobs"}
               <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#2557a7]">
-                LIVE SUPABASE DB
+                {configured ? "LIVE SUPABASE DB" : "LOCAL PREVIEW"}
               </span>
             </div>
           </div>

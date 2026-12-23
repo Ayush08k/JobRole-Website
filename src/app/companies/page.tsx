@@ -13,15 +13,17 @@ import {
   LiquidStagger,
   LiquidWaveDivider,
 } from "@/components/LiquidMotion";
+import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job } from "@/lib/types";
 
 export default function CompaniesPage() {
   const { configured } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
   const [loading, setLoading] = useState(configured);
 
   useEffect(() => {
     if (!configured) {
+      setJobs(LOCAL_PREVIEW_JOBS);
       setLoading(false);
       return;
     }
