@@ -7,6 +7,11 @@ import { ArrowLeft, Briefcase, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
+import {
+  EXPERIENCE_PRESETS,
+  INDIAN_STATES,
+  JOB_FIELDS,
+} from "@/lib/config";
 import type { JobType, WorkMode } from "@/lib/types";
 
 export default function NewJobPage() {
@@ -15,11 +20,13 @@ export default function NewJobPage() {
 
   const [title, setTitle] = useState("");
   const [companyName, setCompanyName] = useState(profile?.company_name || "");
+  const [field, setField] = useState(JOB_FIELDS[0]);
+  const [stateVal, setStateVal] = useState("delhi-ncr");
   const [location, setLocation] = useState("");
   const [workMode, setWorkMode] = useState<WorkMode>("Hybrid");
   const [jobType, setJobType] = useState<JobType>("Full-time");
   const [expMin, setExpMin] = useState("0");
-  const [expMax, setExpMax] = useState("3");
+  const [expMax, setExpMax] = useState("1");
   const [salaryMin, setSalaryMin] = useState("");
   const [salaryMax, setSalaryMax] = useState("");
   const [openings, setOpenings] = useState("1");
@@ -68,6 +75,8 @@ export default function NewJobPage() {
           recruiter_id: user.id,
           title: title.trim(),
           company_name: (companyName || profile?.company_name || "").trim(),
+          field,
+          state: stateVal,
           location: location.trim(),
           work_mode: workMode,
           job_type: jobType,
@@ -170,36 +179,72 @@ export default function NewJobPage() {
 
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Location *
+                Job Field / Category *
+              </label>
+              <select
+                value={field}
+                onChange={(e) => setField(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              >
+                {JOB_FIELDS.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                State *
+              </label>
+              <select
+                value={stateVal}
+                onChange={(e) => setStateVal(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              >
+                {INDIAN_STATES.filter((s) => s.slug !== "all-openings").map(
+                  (s) => (
+                    <option key={s.slug} value={s.slug}>
+                      {s.label}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                City / Location *
               </label>
               <input
                 type="text"
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g., Bengaluru / Remote"
+                placeholder="e.g., Bengaluru / Noida / Remote"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
               />
             </div>
 
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Work Mode
+                Work Mode *
               </label>
               <select
                 value={workMode}
                 onChange={(e) => setWorkMode(e.target.value as WorkMode)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
               >
-                <option value="On-site">On-site</option>
-                <option value="Hybrid">Hybrid</option>
                 <option value="Remote">Remote</option>
+                <option value="Hybrid">Hybrid</option>
+                <option value="On-site">On-site</option>
               </select>
             </div>
 
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Job Type
+                Job Type *
               </label>
               <select
                 value={jobType}
@@ -207,11 +252,36 @@ export default function NewJobPage() {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
               >
                 <option value="Full-time">Full-time</option>
-                <option value="Part-time">Part-time</option>
-                <option value="Contract">Contract</option>
                 <option value="Internship">Internship</option>
                 <option value="Walk-in">Walk-in</option>
+                <option value="Contract">Contract</option>
+                <option value="Part-time">Part-time</option>
                 <option value="Freelance">Freelance</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Experience Level *
+              </label>
+              <select
+                onChange={(e) => {
+                  const preset = EXPERIENCE_PRESETS.find(
+                    (p) => p.label === e.target.value
+                  );
+                  if (preset) {
+                    setExpMin(String(preset.min));
+                    setExpMax(String(preset.max));
+                  }
+                }}
+                defaultValue={EXPERIENCE_PRESETS[0].label}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              >
+                {EXPERIENCE_PRESETS.map((p) => (
+                  <option key={p.label} value={p.label}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,7 +14,6 @@ import {
   IndianRupee,
   MapPin,
   Search,
-  Star,
   Users,
   Zap,
   RotateCcw,
@@ -30,6 +29,7 @@ import {
   LiquidWaveDivider,
 } from "./LiquidMotion";
 import {
+  JOB_FIELDS,
   POPULAR_ROLES,
   STATE_CITY_MAP,
   formatRelativeDate,
@@ -38,6 +38,9 @@ import {
 } from "@/lib/config";
 import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job, JobType, WorkMode } from "@/lib/types";
+
+const PAGE_SIZE = 10;
+const MAX_AUTO_LOADS = 2;
 
 interface JobBoardProps {
   initialCategory?: "jobs" | "internship" | "walk-in";
@@ -49,10 +52,53 @@ export function JobBoard({
   initialStateSlug,
 }: JobBoardProps = {}) {
   const router = useRouter();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
   const { user, profile, configured, loading: authLoading } = useAuth();
   const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
   const [loadingJobs, setLoadingJobs] = useState(configured);
   const [fetchError, setFetchError] = useState("");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [autoLoadsDone, setAutoLoadsDone] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [serverHasMore, setServerHasMore] = useState(false);
+  const [interestedFields, setInterestedFields] = useState<string[]>([]);
+  const [showInterestPicker, setShowInterestPicker] = useState(false);
+
+  // Load user's interested fields (from Supabase profile or localStorage)
+  useEffect(() => {
+    if (profile?.interested_fields && profile.interested_fields.length > 0) {
+      setInterestedFields(profile.interested_fields);
+      return;
+    }
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem("jobrole_interested_fields");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setInterestedFields(parsed);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [profile]);
+
+  const toggleInterestField = (field: string) => {
+    setInterestedFields((prev) => {
+      const next = prev.includes(field)
+        ? prev.filter((f) => f !== field)
+        : [...prev, field];
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "jobrole_interested_fields",
+          JSON.stringify(next)
+        );
+      }
+      return next;
+    });
+    setVisibleCount(PAGE_SIZE);
+  };
 
   // Recruiters' home page is always their Recruiter Dashboard, never the seeker job board
   useEffect(() => {
@@ -86,29 +132,43 @@ export function JobBoard({
     if (!configured) {
       setJobs(LOCAL_PREVIEW_JOBS);
       setSelectedJobId(LOCAL_PREVIEW_JOBS[0].id);
+      setServerHasMore(false);
       setLoadingJobs(false);
       return;
     }
-    const supabase = createClient();
 
-    supabase
-      .from("jobs")
-      .select("*")
-      .eq("status", "open")
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (error) {
-          setFetchError(error.message);
-        } else if (data) {
-          const rows = data as Job[];
-          setJobs(rows);
-          if (rows.length > 0) {
-            setSelectedJobId(rows[0].id);
+    // Fetch ONLY the first 10 jobs from backend /api/jobs (prioritizes interests, then all of India)
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: "0",
+    });
+    if (interestedFields.length > 0 && !initialCategory) {
+      params.set("interests", interestedFields.join(","));
+    }
+    if (initialStateSlug && initialStateSlug !== "all-openings") {
+      params.set("state", initialStateSlug);
+    }
+
+    setLoadingJobs(true);
+    fetch(`/api/jobs?${params.toString()}`)
+      .then((res) => res.json())
+      .then((payload) => {
+        if (payload.error) {
+          setFetchError(payload.error);
+        } else if (Array.isArray(payload.jobs)) {
+          setJobs(payload.jobs as Job[]);
+          setServerHasMore(Boolean(payload.hasMore));
+          if (payload.jobs.length > 0) {
+            setSelectedJobId(payload.jobs[0].id);
           }
         }
         setLoadingJobs(false);
+      })
+      .catch(() => {
+        setFetchError("Could not reach /api/jobs.");
+        setLoadingJobs(false);
       });
-  }, [configured]);
+  }, [configured, initialCategory, initialStateSlug, interestedFields]);
 
   useEffect(() => {
     if (!configured) {
@@ -163,11 +223,15 @@ export function JobBoard({
         if (!hay.includes(q)) return false;
       }
       if (initialStateSlug && initialStateSlug !== "all-openings") {
-        const keywords = STATE_CITY_MAP[initialStateSlug] || [
-          initialStateSlug.replace(/-/g, " "),
-        ];
-        const locHay = `${job.location} ${job.work_mode}`.toLowerCase();
-        if (!keywords.some((kw) => locHay.includes(kw))) return false;
+        if (job.state && job.state === initialStateSlug) {
+          // Exact match on DB state column
+        } else {
+          const keywords = STATE_CITY_MAP[initialStateSlug] || [
+            initialStateSlug.replace(/-/g, " "),
+          ];
+          const locHay = `${job.location} ${job.work_mode}`.toLowerCase();
+          if (!keywords.some((kw) => locHay.includes(kw))) return false;
+        }
       }
       if (loc) {
         const locHay = `${job.location} ${job.work_mode}`.toLowerCase();
@@ -186,6 +250,9 @@ export function JobBoard({
           return false;
         if (expNum === 5 && job.experience_max < 4) return false;
       }
+
+      // Prioritize user's interested fields first on the Home page,
+      // then continue through ALL other open jobs across all of India in batches of 10.
       return true;
     });
   }, [
@@ -195,6 +262,109 @@ export function JobBoard({
     workModeFilter,
     jobTypeFilter,
     expFilter,
+    initialStateSlug,
+  ]);
+
+  const orderedJobs = useMemo(() => {
+    if (
+      initialCategory ||
+      keyword.trim() ||
+      location.trim() ||
+      interestedFields.length === 0
+    ) {
+      return filteredJobs;
+    }
+    const matchesInterest = (job: Job) => {
+      const hay = [job.field || "", job.title, ...(job.skills || [])]
+        .join(" ")
+        .toLowerCase();
+      return interestedFields.some((f) => {
+        const token = f.toLowerCase().split(/[\s/&]+/)[0];
+        return hay.includes(token) || hay.includes(f.toLowerCase());
+      });
+    };
+    const matched = filteredJobs.filter(matchesInterest);
+    const others = filteredJobs.filter((j) => !matchesInterest(j));
+    return [...matched, ...others];
+  }, [filteredJobs, initialCategory, keyword, location, interestedFields]);
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+    setAutoLoadsDone(0);
+  }, [keyword, location, workModeFilter, jobTypeFilter, expFilter, initialStateSlug]);
+
+  const visibleJobs = useMemo(
+    () => orderedJobs.slice(0, visibleCount),
+    [orderedJobs, visibleCount]
+  );
+
+  const hasMoreAvailable = configured
+    ? serverHasMore
+    : visibleCount < orderedJobs.length;
+  const hasMoreJobs = hasMoreAvailable && autoLoadsDone < MAX_AUTO_LOADS;
+
+  // Auto-load next 10 openings on scroll, capped at 2 times max
+  useEffect(() => {
+    if (!hasMoreJobs || loadingJobs) return;
+    const node = loadMoreRef.current;
+    if (!node) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingMore) {
+          setLoadingMore(true);
+
+          if (configured) {
+            const params = new URLSearchParams({
+              limit: String(PAGE_SIZE),
+              offset: String(jobs.length),
+            });
+            if (interestedFields.length > 0 && !initialCategory) {
+              params.set("interests", interestedFields.join(","));
+            }
+            if (initialStateSlug && initialStateSlug !== "all-openings") {
+              params.set("state", initialStateSlug);
+            }
+            fetch(`/api/jobs?${params.toString()}`)
+              .then((res) => res.json())
+              .then((payload) => {
+                if (Array.isArray(payload.jobs)) {
+                  setJobs((prev) => {
+                    const seen = new Set(prev.map((j) => j.id));
+                    const nextRows = (payload.jobs as Job[]).filter(
+                      (j) => !seen.has(j.id)
+                    );
+                    return [...prev, ...nextRows];
+                  });
+                  setServerHasMore(Boolean(payload.hasMore));
+                  setVisibleCount((prev) => prev + PAGE_SIZE);
+                  setAutoLoadsDone((prev) => prev + 1);
+                }
+              })
+              .finally(() => setLoadingMore(false));
+          } else {
+            window.setTimeout(() => {
+              setVisibleCount((prev) => prev + PAGE_SIZE);
+              setAutoLoadsDone((prev) => prev + 1);
+              setLoadingMore(false);
+            }, 700);
+          }
+        }
+      },
+      { rootMargin: "120px" }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [
+    hasMoreJobs,
+    loadingJobs,
+    loadingMore,
+    configured,
+    jobs.length,
+    interestedFields,
+    initialCategory,
     initialStateSlug,
   ]);
 
@@ -319,6 +489,7 @@ export function JobBoard({
             <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
               <Search className="h-5 w-5 shrink-0 text-slate-400" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -449,6 +620,78 @@ export function JobBoard({
           </div>
         )}
 
+        {/* Personalized Interests Section on Home Page */}
+        {!initialCategory && (
+          <div className="mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  {interestedFields.length > 0
+                    ? "Showing openings for your interested fields"
+                    : "Personalize your feed — select your interests"}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {interestedFields.length > 0
+                    ? `${interestedFields.join(" • ")}`
+                    : "Pick the fields you care about to see matching openings first on your home page."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {interestedFields.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInterestedFields([]);
+                      if (typeof window !== "undefined") {
+                        window.localStorage.removeItem(
+                          "jobrole_interested_fields"
+                        );
+                      }
+                    }}
+                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowInterestPicker((s) => !s)}
+                  className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#2557a7] hover:bg-blue-100"
+                >
+                  {showInterestPicker
+                    ? "Done"
+                    : interestedFields.length > 0
+                    ? "Edit Interests"
+                    : "Select Interests"}
+                </button>
+              </div>
+            </div>
+
+            {showInterestPicker && (
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                {JOB_FIELDS.slice(0, 14).map((field) => {
+                  const active = interestedFields.includes(field);
+                  return (
+                    <button
+                      key={field}
+                      type="button"
+                      onClick={() => toggleInterestField(field)}
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                        active
+                          ? "border-[#2557a7] bg-[#2557a7] text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-[#2557a7]"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {field}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {loadingJobs ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
             <p className="text-sm font-semibold text-slate-600">
@@ -498,7 +741,7 @@ export function JobBoard({
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* LEFT PANE: Job Cards List (1-col mobile, 2-col tablet, split-pane list desktop) */}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:col-span-5 lg:grid-cols-1 lg:content-start">
-              {filteredJobs.map((job, idx) => {
+              {visibleJobs.map((job, idx) => {
                 const isSelected = selectedJob?.id === job.id;
                 const isSaved = savedIds.has(job.id);
                 const isApplied = appliedIds.has(job.id);
@@ -537,12 +780,6 @@ export function JobBoard({
                         </h2>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-700">
                           <span className="font-medium">{job.company_name}</span>
-                          {job.rating && (
-                            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-700">
-                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                              {job.rating.toFixed(1)}
-                            </span>
-                          )}
                         </div>
                       </div>
 
@@ -622,6 +859,49 @@ export function JobBoard({
                   </LiquidReveal>
                 );
               })}
+
+              {/* Infinite Scroll Spinner & End-of-Feed Search Prompt */}
+              <div
+                ref={loadMoreRef}
+                className="col-span-full flex flex-col items-center justify-center py-6 text-center"
+              >
+                {hasMoreJobs ? (
+                  <div className="flex flex-col items-center gap-2.5">
+                    <div className="relative h-10 w-10">
+                      <span className="absolute inset-0 rounded-full border-[3px] border-blue-100" />
+                      <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-[#2557a7] border-r-[#dc2626]" />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-500">
+                      {loadingMore
+                        ? "Loading next openings..."
+                        : "Scroll for more openings"}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="w-full rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-xs">
+                    <p className="text-sm font-bold text-slate-800">
+                      Looking for more openings?
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Search the job you want from the search section above to
+                      explore all listings across India.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        window.setTimeout(
+                          () => searchInputRef.current?.focus(),
+                          450
+                        );
+                      }}
+                      className="mt-3 rounded-lg bg-[#2557a7] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#164081]"
+                    >
+                      Search from search section
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* RIGHT PANE: Sticky Indeed-Style Full Job Detail Panel */}
@@ -648,17 +928,6 @@ export function JobBoard({
                             <span className="font-semibold text-[#2557a7]">
                               {selectedJob.company_name}
                             </span>
-                            {selectedJob.rating && (
-                              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">
-                                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                                {selectedJob.rating.toFixed(1)}
-                                {selectedJob.reviews_count && (
-                                  <span className="text-slate-500">
-                                    ({selectedJob.reviews_count.toLocaleString()})
-                                  </span>
-                                )}
-                              </span>
-                            )}
                           </div>
                           <p className="mt-1 text-sm text-slate-500">
                             {selectedJob.location} • {selectedJob.work_mode}

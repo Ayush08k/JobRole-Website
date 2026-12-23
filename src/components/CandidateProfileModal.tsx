@@ -3,8 +3,10 @@
 import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Award,
   Briefcase,
   Download,
+  ExternalLink,
   FileText,
   IndianRupee,
   Lock,
@@ -161,6 +163,91 @@ export function CandidateProfileModal({
                       >
                         {skill}
                       </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Previous Experience (Read-Only) */}
+              {seeker?.experiences && seeker.experiences.length > 0 && (
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <Briefcase className="h-3.5 w-3.5" />
+                    Previous Experience
+                  </h3>
+                  <div className="mt-2 space-y-2.5">
+                    {seeker.experiences.map((exp) => (
+                      <div
+                        key={exp.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="text-sm font-bold text-slate-900">
+                            {exp.role}{" "}
+                            {exp.company && (
+                              <span className="font-semibold text-[#2557a7]">
+                                @ {exp.company}
+                              </span>
+                            )}
+                          </p>
+                          {exp.duration && (
+                            <span className="text-xs font-medium text-slate-500">
+                              {exp.duration}
+                            </span>
+                          )}
+                        </div>
+                        {exp.description && (
+                          <p className="mt-1.5 whitespace-pre-line text-sm text-slate-700">
+                            {exp.description}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Certificates (Read-Only with Public Drive Link) */}
+              {seeker?.certificates && seeker.certificates.length > 0 && (
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <Award className="h-3.5 w-3.5" />
+                    Certificates
+                  </h3>
+                  <div className="mt-2 space-y-2.5">
+                    {seeker.certificates.map((cert) => (
+                      <div
+                        key={cert.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-slate-900">
+                              {cert.name}
+                            </p>
+                            <p className="text-xs text-slate-600">
+                              {cert.company}
+                              {cert.issue_date ? ` • Issued ${cert.issue_date}` : ""}
+                            </p>
+                          </div>
+                          {cert.drive_link && (
+                            <a
+                              href={cert.drive_link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2557a7] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#164081]"
+                            >
+                              View
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                        {cert.description && (
+                          <p className="mt-1.5 whitespace-pre-line text-xs text-slate-700">
+                            {cert.description}
+                          </p>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>

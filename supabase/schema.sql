@@ -28,6 +28,7 @@ create table if not exists public.profiles (
   headline text default '',
   bio text default '',
   skills text[] default '{}',
+  interested_fields text[] default '{}',
   experience_years integer default 0,
   experiences jsonb not null default '[]'::jsonb,
   certificates jsonb not null default '[]'::jsonb,
@@ -50,6 +51,8 @@ alter table public.profiles
   add column if not exists experiences jsonb not null default '[]'::jsonb;
 alter table public.profiles
   add column if not exists certificates jsonb not null default '[]'::jsonb;
+alter table public.profiles
+  add column if not exists interested_fields text[] default '{}';
 
 -- 3. JOBS table (stores all Recruiter job postings with human-readable job_code)
 create table if not exists public.jobs (
@@ -58,7 +61,9 @@ create table if not exists public.jobs (
   recruiter_id uuid not null references public.profiles (id) on delete cascade,
   title text not null,
   company_name text not null,
+  field text not null default '',
   location text not null,
+  state text default '',
   work_mode text not null check (work_mode in ('On-site', 'Hybrid', 'Remote')) default 'On-site',
   job_type text not null check (job_type in ('Full-time', 'Part-time', 'Contract', 'Internship', 'Walk-in', 'Freelance')) default 'Full-time',
   experience_min integer not null default 0,
@@ -81,9 +86,11 @@ create table if not exists public.jobs (
 alter table public.jobs
   add column if not exists job_code text unique default public.generate_job_code();
 
--- Ensure existing tables get state column for fast state filtering (Jobs / Internship / Walk-in)
+-- Ensure existing tables get state & field columns for fast filtering
 alter table public.jobs
   add column if not exists state text default '';
+alter table public.jobs
+  add column if not exists field text default '';
 
 -- Ensure existing jobs table allows 'Walk-in' in job_type check constraint
 alter table public.jobs drop constraint if exists jobs_job_type_check;
@@ -414,3 +421,99 @@ drop policy if exists "Anyone can read resumes from bucket" on storage.objects;
 create policy "Anyone can read resumes from bucket"
   on storage.objects for select
   using (bucket_id = 'resumes');
+
+-- 12. SERVER-SIDE PAGINATED JOBS RPC (loads 10 at a time across ALL of India)
+-- Prioritizes the seeker's interested_fields first, then continues through all other open jobs
+-- until every single listing across India has been served.
+create or replace function public.get_paginated_jobs(
+  p_limit integer default 10,
+  p_offset integer default 0,
+  p_interests text[] default '{}',
+  p_job_type text default null,
+  p_state text default null
+)
+returns table (
+  id uuid,
+  job_code text,
+  recruiter_id uuid,
+  title text,
+  company_name text,
+  field text,
+  location text,
+  state text,
+  work_mode text,
+  job_type text,
+  experience_min integer,
+  experience_max integer,
+  salary_min integer,
+  salary_max integer,
+  currency text,
+  skills text[],
+  description text,
+  responsibilities text[],
+  requirements text[],
+  openings integer,
+  is_featured boolean,
+  status text,
+  created_at timestamptz,
+  updated_at timestamptz,
+  total_count bigint,
+  is_interest_match boolean
+)
+language sql
+stable
+security definer set search_path = public
+as $$
+  with filtered as (
+    select
+      j.*,
+      case
+        when coalesce(array_length(p_interests, 1), 0) = 0 then false
+        else exists (
+          select 1
+          from unnest(p_interests) as i(val)
+          where
+            lower(coalesce(j.field, '')) like '%' || lower(i.val) || '%'
+            or lower(j.title) like '%' || lower(split_part(i.val, ' ', 1)) || '%'
+            or lower(array_to_string(coalesce(j.skills, '{}'), ' ')) like '%' || lower(split_part(i.val, ' ', 1)) || '%'
+        )
+      end as is_interest_match
+    from public.jobs j
+    where j.status = 'open'
+      and (p_job_type is null or p_job_type = '' or j.job_type = p_job_type)
+      and (p_state is null or p_state = '' or p_state = 'all-openings' or j.state = p_state)
+  )
+  select
+    f.id,
+    f.job_code,
+    f.recruiter_id,
+    f.title,
+    f.company_name,
+    f.field,
+    f.location,
+    f.state,
+    f.work_mode,
+    f.job_type,
+    f.experience_min,
+    f.experience_max,
+    f.salary_min,
+    f.salary_max,
+    f.currency,
+    f.skills,
+    f.description,
+    f.responsibilities,
+    f.requirements,
+    f.openings,
+    f.is_featured,
+    f.status,
+    f.created_at,
+    f.updated_at,
+    count(*) over () as total_count,
+    f.is_interest_match
+  from filtered f
+  order by f.is_interest_match desc, f.is_featured desc, f.created_at desc
+  limit greatest(1, least(coalesce(p_limit, 10), 50))
+  offset greatest(0, coalesce(p_offset, 0));
+$$;
+
+grant execute on function public.get_paginated_jobs(integer, integer, text[], text, text) to anon, authenticated;

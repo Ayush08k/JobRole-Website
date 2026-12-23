@@ -4,22 +4,35 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  Award,
   Bookmark,
   Briefcase,
   CheckCircle2,
   ExternalLink,
   FileText,
   Loader2,
+  Plus,
   Save,
+  Trash2,
   Upload,
   User,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
-import { STATUS_STYLES, formatRelativeDate, formatSalary } from "@/lib/config";
+import {
+  JOB_FIELDS,
+  STATUS_STYLES,
+  formatRelativeDate,
+  formatSalary,
+} from "@/lib/config";
 import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
-import type { Application, Job } from "@/lib/types";
+import type {
+  Application,
+  CertificateItem,
+  ExperienceItem,
+  Job,
+} from "@/lib/types";
 
 function SeekerDashboardInner() {
   const searchParams = useSearchParams();
@@ -54,11 +67,69 @@ function SeekerDashboardInner() {
   const [headline, setHeadline] = useState("");
   const [bio, setBio] = useState("");
   const [skillsText, setSkillsText] = useState("");
+  const [interestedFields, setInterestedFields] = useState<string[]>([]);
   const [expYears, setExpYears] = useState("0");
+  const [experiences, setExperiences] = useState<ExperienceItem[]>([]);
+  const [certificates, setCertificates] = useState<CertificateItem[]>([]);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
   const [saveErr, setSaveErr] = useState("");
+
+  const addExperience = () => {
+    setExperiences((prev) => [
+      ...prev,
+      {
+        id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: "",
+        company: "",
+        duration: "",
+        description: "",
+      },
+    ]);
+  };
+
+  const updateExperience = (
+    id: string,
+    field: keyof Omit<ExperienceItem, "id">,
+    value: string
+  ) => {
+    setExperiences((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const removeExperience = (id: string) => {
+    setExperiences((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const addCertificate = () => {
+    setCertificates((prev) => [
+      ...prev,
+      {
+        id: `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: "",
+        company: "",
+        issue_date: "",
+        description: "",
+        drive_link: "",
+      },
+    ]);
+  };
+
+  const updateCertificate = (
+    id: string,
+    field: keyof Omit<CertificateItem, "id">,
+    value: string
+  ) => {
+    setCertificates((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const removeCertificate = (id: string) => {
+    setCertificates((prev) => prev.filter((item) => item.id !== id));
+  };
 
   useEffect(() => {
     if (profile) {
@@ -68,9 +139,29 @@ function SeekerDashboardInner() {
       setHeadline(profile.headline || "");
       setBio(profile.bio || "");
       setSkillsText((profile.skills || []).join(", "));
+      setInterestedFields(profile.interested_fields || []);
       setExpYears(String(profile.experience_years ?? 0));
+      setExperiences(profile.experiences || []);
+      setCertificates(profile.certificates || []);
     }
-  }, [profile]);
+    if (!configured && typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem("jobrole_interested_fields");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setInterestedFields(parsed);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [profile, configured]);
+
+  const toggleInterest = (field: string) => {
+    setInterestedFields((prev) =>
+      prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]
+    );
+  };
 
   useEffect(() => {
     if (!configured) {
@@ -119,7 +210,18 @@ function SeekerDashboardInner() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!configured || !user) return;
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "jobrole_interested_fields",
+          JSON.stringify(interestedFields)
+        );
+      }
+      setSaveErr("");
+      setSaveMsg("Interests saved locally! Your home page will now prioritize these fields.");
+      return;
+    }
+    if (!user) return;
     setSaving(true);
     setSaveMsg("");
 
@@ -159,7 +261,14 @@ function SeekerDashboardInner() {
             headline: headline.trim(),
             bio: bio.trim(),
             skills,
+            interested_fields: interestedFields,
             experience_years: Number(expYears) || 0,
+            experiences: experiences.filter(
+              (x) => x.role.trim() || x.company.trim()
+            ),
+            certificates: certificates.filter(
+              (c) => c.name.trim() || c.company.trim()
+            ),
             resume_url: resumeUrl,
             resume_filename: resumeFilename,
           },
@@ -514,6 +623,258 @@ function SeekerDashboardInner() {
               placeholder="React.js, TypeScript, Node.js, SQL"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
             />
+          </div>
+
+          {/* Interested Fields (personalizes the Home page feed) */}
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700">
+              Interested Job Fields{" "}
+              <span className="font-normal text-slate-500">
+                (Used to personalize your home page feed)
+              </span>
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {JOB_FIELDS.slice(0, 18).map((field) => {
+                const active = interestedFields.includes(field);
+                return (
+                  <button
+                    key={field}
+                    type="button"
+                    onClick={() => toggleInterest(field)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "border-[#2557a7] bg-[#2557a7] text-white shadow-xs"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-[#2557a7] hover:text-[#2557a7]"
+                    }`}
+                  >
+                    {active ? "✓ " : "+ "}
+                    {field}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Previous Experience Section (details only, no file upload) */}
+          <div className="space-y-3 border-t border-slate-100 pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Briefcase className="h-4 w-4 text-[#2557a7]" />
+                  Previous Experience
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Add your past roles and what you worked on (no file required)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addExperience}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#2557a7] hover:bg-blue-100"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Experience
+              </button>
+            </div>
+
+            {experiences.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+                No previous experience added yet. Click &ldquo;Add Experience&rdquo; to share your work history.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {experiences.map((exp, idx) => (
+                  <div
+                    key={exp.id}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-600">
+                        Experience #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeExperience(exp.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        value={exp.role}
+                        onChange={(e) =>
+                          updateExperience(exp.id, "role", e.target.value)
+                        }
+                        placeholder="Role / Job Title"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                      <input
+                        type="text"
+                        value={exp.company}
+                        onChange={(e) =>
+                          updateExperience(exp.id, "company", e.target.value)
+                        }
+                        placeholder="Company Name"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                      <input
+                        type="text"
+                        value={exp.duration}
+                        onChange={(e) =>
+                          updateExperience(exp.id, "duration", e.target.value)
+                        }
+                        placeholder="e.g., Jan 2024 - Present"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={exp.description}
+                      onChange={(e) =>
+                        updateExperience(exp.id, "description", e.target.value)
+                      }
+                      placeholder="Describe what you built, your responsibilities, and key achievements there..."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Certificates Section (Name, Company, Issue Date, Description, Public Google Drive Link) */}
+          <div className="space-y-3 border-t border-slate-100 pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Award className="h-4 w-4 text-[#2557a7]" />
+                  Certificates
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Share certificates with a public Google Drive link (set visibility to &ldquo;Anyone with the link&rdquo;)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addCertificate}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#2557a7] hover:bg-blue-100"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Certificate
+              </button>
+            </div>
+
+            {certificates.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+                No certificates added yet. Click &ldquo;Add Certificate&rdquo; to showcase verified achievements.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {certificates.map((cert, idx) => (
+                  <div
+                    key={cert.id}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-600">
+                        Certificate #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeCertificate(cert.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        value={cert.name}
+                        onChange={(e) =>
+                          updateCertificate(cert.id, "name", e.target.value)
+                        }
+                        placeholder="Certificate Name"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                      <input
+                        type="text"
+                        value={cert.company}
+                        onChange={(e) =>
+                          updateCertificate(cert.id, "company", e.target.value)
+                        }
+                        placeholder="Issuing Company / Org"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                      <input
+                        type="month"
+                        value={cert.issue_date}
+                        onChange={(e) =>
+                          updateCertificate(
+                            cert.id,
+                            "issue_date",
+                            e.target.value
+                          )
+                        }
+                        aria-label="Issue Date"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={cert.description}
+                      onChange={(e) =>
+                        updateCertificate(
+                          cert.id,
+                          "description",
+                          e.target.value
+                        )
+                      }
+                      placeholder="Short description of what you learned or achieved..."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                    />
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Google Drive Link{" "}
+                        <span className="font-normal text-amber-700">
+                          (Must be set to Public / Anyone with the link can view)
+                        </span>
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={cert.drive_link}
+                          onChange={(e) =>
+                            updateCertificate(
+                              cert.id,
+                              "drive_link",
+                              e.target.value
+                            )
+                          }
+                          placeholder="https://drive.google.com/file/d/..."
+                          className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                        />
+                        {cert.drive_link.trim() && (
+                          <a
+                            href={cert.drive_link.trim()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2557a7] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#164081]"
+                          >
+                            View
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>

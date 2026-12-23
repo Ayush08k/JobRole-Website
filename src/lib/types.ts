@@ -46,6 +46,7 @@ export interface Profile {
   headline?: string;
   bio?: string;
   skills?: string[];
+  interested_fields?: string[];
   experience_years?: number;
   experiences?: ExperienceItem[];
   certificates?: CertificateItem[];
@@ -63,6 +64,8 @@ export interface Job {
   recruiter_id: string;
   title: string;
   company_name: string;
+  field?: string;
+  state?: string;
   location: string;
   work_mode: WorkMode;
   job_type: JobType;

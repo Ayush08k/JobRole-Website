@@ -12,7 +12,6 @@ import {
   IndianRupee,
   Loader2,
   MapPin,
-  Star,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -123,12 +122,6 @@ export default function JobDetailPage() {
                   <span className="font-semibold text-[#2557a7]">
                     {job.company_name}
                   </span>
-                  {job.rating && (
-                    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      {job.rating.toFixed(1)}
-                    </span>
-                  )}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
                   <span className="inline-flex items-center gap-1">
