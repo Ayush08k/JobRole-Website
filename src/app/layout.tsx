@@ -4,7 +4,6 @@ import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { LiquidScrollProgress } from "@/components/LiquidMotion";
 import { SITE_NAME, SITE_URL } from "@/lib/config";
 
 const geistSans = Geist({
@@ -36,7 +35,6 @@ export default function RootLayout({
     >
       <body className="flex min-h-full flex-col bg-[#f5f7fa] text-[#121224]">
         <AuthProvider>
-          <LiquidScrollProgress />
           <Navbar />
           <main className="flex-1">{children}</main>
           <Footer />
