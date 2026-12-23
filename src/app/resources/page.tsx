@@ -124,7 +124,7 @@ export default function ResourcesPage() {
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
-              href="/seeker/register"
+              href="/login?mode=register&role=seeker"
               className="rounded-full bg-[#f05537] px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#d94428]"
             >
               Create Seeker Account

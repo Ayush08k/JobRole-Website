@@ -53,12 +53,12 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/seeker/register" className="hover:text-[#2557a7]">
+                <Link href="/login?mode=register&role=seeker" className="hover:text-[#2557a7]">
                   Seeker Sign Up
                 </Link>
               </li>
               <li>
-                <Link href="/seeker/login" className="hover:text-[#2557a7]">
+                <Link href="/login?mode=login&role=seeker" className="hover:text-[#2557a7]">
                   Seeker Login
                 </Link>
               </li>
@@ -72,7 +72,7 @@ export function Footer() {
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
               <li>
                 <Link
-                  href="/recruiter/register"
+                  href="/login?mode=register&role=recruiter"
                   className="hover:text-[#2557a7]"
                 >
                   Employer Sign Up
@@ -80,7 +80,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/recruiter/login"
+                  href="/login?mode=login&role=recruiter"
                   className="hover:text-[#2557a7]"
                 >
                   Recruiter Login

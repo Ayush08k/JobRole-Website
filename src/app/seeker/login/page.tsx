@@ -1,5 +1,5 @@
-import { RoleAuthForm } from "@/components/RoleAuthForm";
+import { redirect } from "next/navigation";
 
-export default function SeekerLoginPage() {
-  return <RoleAuthForm role="seeker" mode="login" />;
+export default function SeekerLoginRedirect() {
+  redirect("/login?mode=login&role=seeker");
 }
