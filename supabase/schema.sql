@@ -1,0 +1,249 @@
+-- ============================================================
+-- Jobrole (jobrole.freelanceayush.co) — Supabase Database Schema
+-- Run this entire script in your Supabase SQL Editor
+-- ============================================================
+
+-- 1. Enable UUID extension (usually already enabled)
+create extension if not exists "pgcrypto";
+
+-- 2. PROFILES table (extends auth.users)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  role text not null check (role in ('seeker', 'recruiter')) default 'seeker',
+  full_name text not null default '',
+  email text not null default '',
+  phone text default '',
+  location text default '',
+  headline text default '',
+  bio text default '',
+  skills text[] default '{}',
+  experience_years integer default 0,
+  company_name text default '',
+  company_website text default '',
+  resume_url text default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 3. JOBS table
+create table if not exists public.jobs (
+  id uuid primary key default gen_random_uuid(),
+  recruiter_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null,
+  company_name text not null,
+  location text not null,
+  work_mode text not null check (work_mode in ('On-site', 'Hybrid', 'Remote')) default 'On-site',
+  job_type text not null check (job_type in ('Full-time', 'Part-time', 'Contract', 'Internship', 'Freelance')) default 'Full-time',
+  experience_min integer not null default 0,
+  experience_max integer not null default 2,
+  salary_min integer,
+  salary_max integer,
+  currency text not null default 'INR',
+  skills text[] default '{}',
+  description text not null,
+  responsibilities text[] default '{}',
+  requirements text[] default '{}',
+  openings integer not null default 1,
+  is_featured boolean not null default false,
+  status text not null check (status in ('open', 'closed')) default 'open',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 4. APPLICATIONS table
+create table if not exists public.applications (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references public.jobs (id) on delete cascade,
+  seeker_id uuid not null references public.profiles (id) on delete cascade,
+  resume_url text not null default '',
+  cover_letter text default '',
+  expected_salary integer,
+  notice_period text default 'Immediate',
+  status text not null check (status in ('applied', 'shortlisted', 'interview', 'rejected', 'hired')) default 'applied',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (job_id, seeker_id)
+);
+
+-- 5. SAVED JOBS table
+create table if not exists public.saved_jobs (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references public.jobs (id) on delete cascade,
+  seeker_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (job_id, seeker_id)
+);
+
+-- 6. Auto-create profile trigger on signup
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, full_name, role, company_name)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data ->> 'full_name', ''),
+    case
+      when (new.raw_user_meta_data ->> 'role') in ('seeker', 'recruiter')
+        then (new.raw_user_meta_data ->> 'role')
+      else 'seeker'
+    end,
+    coalesce(new.raw_user_meta_data ->> 'company_name', '')
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- 7. Updated-at trigger helper
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists set_profiles_updated_at on public.profiles;
+create trigger set_profiles_updated_at before update on public.profiles
+  for each row execute procedure public.set_updated_at();
+
+drop trigger if exists set_jobs_updated_at on public.jobs;
+create trigger set_jobs_updated_at before update on public.jobs
+  for each row execute procedure public.set_updated_at();
+
+drop trigger if exists set_applications_updated_at on public.applications;
+create trigger set_applications_updated_at before update on public.applications
+  for each row execute procedure public.set_updated_at();
+
+-- 8. Indexes for fast search
+create index if not exists idx_jobs_status_created on public.jobs (status, created_at desc);
+create index if not exists idx_jobs_recruiter on public.jobs (recruiter_id);
+create index if not exists idx_jobs_location on public.jobs using gin (to_tsvector('english', location));
+create index if not exists idx_jobs_title on public.jobs using gin (to_tsvector('english', title || ' ' || company_name));
+create index if not exists idx_applications_job on public.applications (job_id);
+create index if not exists idx_applications_seeker on public.applications (seeker_id);
+create index if not exists idx_saved_jobs_seeker on public.saved_jobs (seeker_id);
+
+-- 9. Enable Row Level Security (RLS)
+alter table public.profiles enable row level security;
+alter table public.jobs enable row level security;
+alter table public.applications enable row level security;
+alter table public.saved_jobs enable row level security;
+
+-- PROFILES policies
+create policy "Public profiles are viewable by authenticated users"
+  on public.profiles for select
+  to authenticated
+  using (true);
+
+create policy "Users can insert their own profile"
+  on public.profiles for insert
+  to authenticated
+  with check (auth.uid() = id);
+
+create policy "Users can update their own profile"
+  on public.profiles for update
+  to authenticated
+  using (auth.uid() = id);
+
+-- JOBS policies
+create policy "Anyone can view open jobs"
+  on public.jobs for select
+  using (status = 'open' or recruiter_id = auth.uid());
+
+create policy "Recruiters can create jobs"
+  on public.jobs for insert
+  to authenticated
+  with check (
+    auth.uid() = recruiter_id
+    and exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'recruiter'
+    )
+  );
+
+create policy "Recruiters can update own jobs"
+  on public.jobs for update
+  to authenticated
+  using (auth.uid() = recruiter_id);
+
+create policy "Recruiters can delete own jobs"
+  on public.jobs for delete
+  to authenticated
+  using (auth.uid() = recruiter_id);
+
+-- APPLICATIONS policies
+create policy "Seekers can view own applications"
+  on public.applications for select
+  to authenticated
+  using (
+    seeker_id = auth.uid()
+    or exists (
+      select 1 from public.jobs
+      where jobs.id = applications.job_id and jobs.recruiter_id = auth.uid()
+    )
+  );
+
+create policy "Seekers can apply to open jobs"
+  on public.applications for insert
+  to authenticated
+  with check (
+    seeker_id = auth.uid()
+    and exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'seeker'
+    )
+  );
+
+create policy "Recruiters can update applications for own jobs"
+  on public.applications for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.jobs
+      where jobs.id = applications.job_id and jobs.recruiter_id = auth.uid()
+    )
+  );
+
+-- SAVED JOBS policies
+create policy "Seekers can manage own saved jobs"
+  on public.saved_jobs for all
+  to authenticated
+  using (seeker_id = auth.uid())
+  with check (seeker_id = auth.uid());
+
+-- 10. STORAGE BUCKET for resumes
+insert into storage.buckets (id, name, public)
+values ('resumes', 'resumes', true)
+on conflict (id) do nothing;
+
+create policy "Authenticated users can upload their resume"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'resumes'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy "Users can update their own resume"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'resumes'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy "Anyone can read resumes from bucket"
+  on storage.objects for select
+  using (bucket_id = 'resumes');
