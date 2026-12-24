@@ -7,6 +7,7 @@ import {
   Briefcase,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   IndianRupee,
   Lock,
@@ -283,16 +284,27 @@ export function CandidateProfileModal({
                   </div>
                 </div>
                 {resumeUrl && (
-                  <a
-                    href={resumeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    download
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2557a7] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#164081]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download Resume
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={resumeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2557a7] bg-white px-4 py-2 text-xs font-bold text-[#2557a7] shadow-xs hover:bg-blue-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View Resume
+                    </a>
+                    <a
+                      href={resumeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2557a7] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#164081]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download Resume
+                    </a>
+                  </div>
                 )}
               </div>
             </div>

@@ -517,3 +517,23 @@ as $$
 $$;
 
 grant execute on function public.get_paginated_jobs(integer, integer, text[], text, text) to anon, authenticated;
+
+-- 13. EMAIL OTPS table (used by Brevo backend /api/otp/send & /api/otp/verify)
+-- Strictly server-side only (service_role bypasses RLS; zero public/client access).
+create table if not exists public.email_otps (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  purpose text not null check (purpose in ('register', 'reset_password')) default 'register',
+  otp_hash text not null,
+  attempts integer not null default 0,
+  verified boolean not null default false,
+  verified_at timestamptz,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_email_otps_lookup
+  on public.email_otps (email, purpose, created_at desc);
+
+alter table public.email_otps enable row level security;
+-- No anon/authenticated policies: only backend server routes (SUPABASE_SERVICE_ROLE_KEY) can read/write OTP hashes.

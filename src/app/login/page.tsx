@@ -80,7 +80,7 @@ function UnifiedAuthContent() {
     setSuccessMsg("");
   };
 
-  // Step 1 (Register): Send Email OTP using free Supabase Auth
+  // Step 1 (Register): Send 6-digit Email OTP via Brevo backend (/api/otp/send)
   const handleSendEmailOtp = async () => {
     setError("");
     setOtpNotice("");
@@ -91,35 +91,21 @@ function UnifiedAuthContent() {
       return;
     }
 
-    if (!configured) {
-      setError(
-        "Supabase is not configured yet. Add your project keys to .env.local to send Email OTPs."
-      );
-      return;
-    }
-
     setSendingOtp(true);
     try {
-      const supabase = createClient();
-      const { error: otpError } = await supabase.auth.signInWithOtp({
-        email: trimmedEmail,
-        options: {
-          shouldCreateUser: true,
-          data: {
-            full_name: fullName.trim(),
-            phone: phone.trim(),
-            role,
-            company_name: isRecruiter ? companyName.trim() : "",
-          },
-        },
+      const res = await fetch("/api/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail, purpose: "register" }),
       });
-
-      if (otpError) {
-        setError(otpError.message);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to send OTP.");
       } else {
         setOtpSent(true);
         setOtpNotice(
-          `6-digit OTP sent to ${trimmedEmail}. Enter it below and click Verify.`
+          data.message ||
+            `6-digit OTP sent to ${trimmedEmail}. Enter it below and click Verify.`
         );
       }
     } catch {
@@ -129,7 +115,7 @@ function UnifiedAuthContent() {
     }
   };
 
-  // Step 2 (Register): Verify 6-digit Email OTP
+  // Step 2 (Register): Verify 6-digit Email OTP via Brevo backend (/api/otp/verify)
   const handleVerifyEmailOtp = async () => {
     setError("");
     setOtpNotice("");
@@ -139,41 +125,23 @@ function UnifiedAuthContent() {
       return;
     }
 
-    if (!configured) {
-      setError("Supabase is not configured yet.");
-      return;
-    }
-
     setVerifyingOtp(true);
     try {
-      const supabase = createClient();
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: otp.trim(),
-        type: "email",
+      const res = await fetch("/api/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          otp: otp.trim(),
+          purpose: "register",
+        }),
       });
-
-      if (verifyError) {
-        setError(verifyError.message);
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        setError(data.error || "Invalid or expired OTP.");
       } else {
         setEmailVerified(true);
-        setOtpNotice("Email verified successfully!");
-        // Persist verified status immediately if session exists
-        if (data.user) {
-          await supabase.from("profiles").upsert(
-            {
-              id: data.user.id,
-              email: email.trim(),
-              full_name: fullName.trim(),
-              phone: phone.trim(),
-              role,
-              company_name: isRecruiter ? companyName.trim() : "",
-              email_verified: true,
-              email_verified_at: new Date().toISOString(),
-            },
-            { onConflict: "id" }
-          );
-        }
+        setOtpNotice(data.message || "Email verified successfully!");
       }
     } catch {
       setError("Invalid or expired OTP. Please request a new one.");
@@ -230,26 +198,29 @@ function UnifiedAuthContent() {
       const supabase = createClient();
 
       if (isRegister) {
-        // User already verified email via OTP (session active) — now set password & save full profile
-        const { data: userData, error: updateError } =
-          await supabase.auth.updateUser({
+        // Email was already verified via Brevo OTP (/api/otp/verify) — now create the Supabase Auth user
+        const { data: signUpData, error: signUpError } =
+          await supabase.auth.signUp({
+            email: email.trim(),
             password,
-            data: {
-              full_name: fullName.trim(),
-              phone: phone.trim(),
-              role,
-              company_name: isRecruiter ? companyName.trim() : "",
+            options: {
+              data: {
+                full_name: fullName.trim(),
+                phone: phone.trim(),
+                role,
+                company_name: isRecruiter ? companyName.trim() : "",
+              },
             },
           });
 
-        if (updateError) {
-          setError(updateError.message);
+        if (signUpError) {
+          setError(signUpError.message);
           setLoading(false);
           return;
         }
 
-        const authUser = userData.user;
-        if (authUser) {
+        const authUser = signUpData.user;
+        if (authUser && signUpData.session) {
           await supabase.from("profiles").upsert(
             {
               id: authUser.id,

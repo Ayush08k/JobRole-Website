@@ -4,9 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
+  ExternalLink,
   FileText,
   Loader2,
-  Upload,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -24,12 +24,27 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
   const [coverLetter, setCoverLetter] = useState("");
   const [expectedSalary, setExpectedSalary] = useState("");
   const [noticePeriod, setNoticePeriod] = useState("Immediate");
-  const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
   const isRecruiter = profile?.role === "recruiter";
+
+  // Check every required seeker profile field (Certificates are OPTIONAL only)
+  const missingFields: string[] = [];
+  if (user && !isRecruiter) {
+    if (!profile?.full_name?.trim()) missingFields.push("Full Name");
+    if (!profile?.phone?.trim()) missingFields.push("Phone Number");
+    if (!profile?.location?.trim()) missingFields.push("Preferred Location");
+    if (!profile?.headline?.trim()) missingFields.push("Profile Headline");
+    if (!profile?.bio?.trim()) missingFields.push("Short Bio / Summary");
+    if (!profile?.skills || profile.skills.length === 0)
+      missingFields.push("Skills");
+    if (!profile?.interested_fields || profile.interested_fields.length === 0)
+      missingFields.push("Interested Job Fields");
+    if (!profile?.resume_url?.trim()) missingFields.push("Resume (PDF / DOCX)");
+  }
+  const hasMissingFields = configured && missingFields.length > 0;
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,39 +62,20 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
       return;
     }
 
+    if (hasMissingFields) {
+      setError(
+        `Please complete your profile before applying. Missing: ${missingFields.join(
+          ", "
+        )}.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const supabase = createClient();
-      let resumeUrl = profile?.resume_url || "";
-      let resumeFilename = profile?.resume_filename || "";
-
-      if (resumeFile) {
-        const ext = resumeFile.name.split(".").pop() || "pdf";
-        const filePath = `${user.id}/${Date.now()}-resume.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from("resumes")
-          .upload(filePath, resumeFile, { upsert: true });
-
-        if (uploadError) {
-          setError(`Resume upload failed: ${uploadError.message}`);
-          setSubmitting(false);
-          return;
-        }
-        const { data: urlData } = supabase.storage
-          .from("resumes")
-          .getPublicUrl(filePath);
-        resumeUrl = urlData.publicUrl;
-        resumeFilename = resumeFile.name;
-
-        // Save default resume URL + filename to seeker's own profile in database
-        await supabase
-          .from("profiles")
-          .update({
-            resume_url: resumeUrl,
-            resume_filename: resumeFilename,
-          })
-          .eq("id", user.id);
-      }
+      const resumeUrl = profile?.resume_url || "";
+      const resumeFilename = profile?.resume_filename || "";
 
       const { error: insertError } = await supabase
         .from("applications")
@@ -206,6 +202,26 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
             </div>
           ) : (
             <form onSubmit={handleApply} className="space-y-4">
+              {hasMissingFields && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                  <p className="font-bold">
+                    Complete your profile before applying
+                  </p>
+                  <p className="mt-1">
+                    Missing required fields:{" "}
+                    <span className="font-semibold">
+                      {missingFields.join(", ")}
+                    </span>
+                  </p>
+                  <Link
+                    href="/seeker/dashboard?tab=profile"
+                    onClick={onClose}
+                    className="mt-2 inline-block rounded-lg bg-[#2557a7] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#164081]"
+                  >
+                    Update Profile Now →
+                  </Link>
+                </div>
+              )}
               {error && (
                 <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
                   {error}
@@ -229,35 +245,41 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
 
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Resume / CV (PDF, DOC, DOCX)
+                  Resume from Profile
                 </label>
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm text-slate-600 transition hover:border-[#2557a7] hover:bg-blue-50/40">
-                  {resumeFile ? (
-                    <>
-                      <FileText className="h-5 w-5 text-[#2557a7]" />
-                      <span className="font-medium text-slate-900">
-                        {resumeFile.name}
+                {profile?.resume_url ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileText className="h-5 w-5 shrink-0 text-[#2557a7]" />
+                      <span className="truncate text-sm font-medium text-slate-900">
+                        {profile.resume_filename || "Saved Profile Resume"}
                       </span>
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="h-5 w-5 text-slate-400" />
-                      <span>
-                        {profile?.resume_url
-                          ? "Replace saved resume (optional)"
-                          : "Click to upload your resume"}
-                      </span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept=".pdf,.doc,.docx"
-                    className="hidden"
-                    onChange={(e) =>
-                      setResumeFile(e.target.files?.[0] || null)
-                    }
-                  />
-                </label>
+                    </div>
+                    <a
+                      href={profile.resume_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2557a7] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#164081]"
+                    >
+                      View
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <span>
+                      No resume found in your profile yet. Add it once in your
+                      profile and it will be sent automatically.
+                    </span>
+                    <Link
+                      href="/seeker/dashboard?tab=profile"
+                      onClick={onClose}
+                      className="shrink-0 font-bold text-[#2557a7] hover:underline"
+                    >
+                      Add Resume in Profile →
+                    </Link>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

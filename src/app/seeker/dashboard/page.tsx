@@ -536,10 +536,11 @@ function SeekerDashboardInner() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Full Name
+                Full Name <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
+                required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
@@ -547,10 +548,11 @@ function SeekerDashboardInner() {
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Phone Number
+                Phone Number <span className="text-rose-600">*</span>
               </label>
               <input
                 type="tel"
+                required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 98765 43210"
@@ -562,10 +564,11 @@ function SeekerDashboardInner() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Preferred Location
+                Preferred Location <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
+                required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="e.g., Bengaluru / Remote"
@@ -574,10 +577,11 @@ function SeekerDashboardInner() {
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Total Experience (Years)
+                Total Experience (Years) <span className="text-rose-600">*</span>
               </label>
               <input
                 type="number"
+                required
                 min={0}
                 value={expYears}
                 onChange={(e) => setExpYears(e.target.value)}
@@ -588,10 +592,11 @@ function SeekerDashboardInner() {
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              Profile Headline
+              Profile Headline <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
+              required
               value={headline}
               onChange={(e) => setHeadline(e.target.value)}
               placeholder="e.g., Full Stack Developer | React, Next.js & Node.js"
@@ -601,10 +606,11 @@ function SeekerDashboardInner() {
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              Short Bio / Summary
+              Short Bio / Summary <span className="text-rose-600">*</span>
             </label>
             <textarea
               rows={3}
+              required
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Tell recruiters about your experience, strengths, and career goals..."
@@ -614,10 +620,11 @@ function SeekerDashboardInner() {
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              Skills (comma separated)
+              Skills (comma separated) <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
+              required
               value={skillsText}
               onChange={(e) => setSkillsText(e.target.value)}
               placeholder="React.js, TypeScript, Node.js, SQL"
@@ -751,7 +758,10 @@ function SeekerDashboardInner() {
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <Award className="h-4 w-4 text-[#2557a7]" />
-                  Certificates
+                  Certificates{" "}
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                    Optional
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500">
                   Share certificates with a public Google Drive link (set visibility to &ldquo;Anyone with the link&rdquo;)

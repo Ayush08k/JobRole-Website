@@ -16,6 +16,12 @@ import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
 import { CandidateProfileModal } from "@/components/CandidateProfileModal";
 import { STATUS_STYLES, formatRelativeDate } from "@/lib/config";
+import {
+  getCache,
+  getViewedCandidatesFromCookie,
+  markCandidateViewedCookie,
+  setCache,
+} from "@/lib/cache";
 import type { Application, ApplicationStatus } from "@/lib/types";
 
 export default function RecruiterCandidatesPage() {
@@ -23,9 +29,22 @@ export default function RecruiterCandidatesPage() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [selectedCandidate, setSelectedCandidate] =
     useState<Application | null>(null);
+  const [viewedIds, setViewedIds] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [loading, setLoading] = useState(configured);
+
+  useEffect(() => {
+    setViewedIds(getViewedCandidatesFromCookie());
+  }, []);
+
+  const openCandidateProfile = (app: Application) => {
+    const key = app.seeker_id || app.id;
+    const cached = getCache<Application>(`candidate_${key}`);
+    setSelectedCandidate(cached ? { ...app, ...cached } : app);
+    setCache(`candidate_${key}`, app);
+    setViewedIds(markCandidateViewedCookie(key));
+  };
 
   useEffect(() => {
     if (!configured || !user) {
@@ -178,6 +197,11 @@ export default function RecruiterCandidatesPage() {
                     >
                       {style.label}
                     </span>
+                    {viewedIds.has(app.seeker_id || app.id) && (
+                      <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                        Viewed
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-sm font-medium text-[#2557a7]">
                     {app.job?.job_code ? `${app.job.job_code} • ` : ""}
@@ -203,7 +227,7 @@ export default function RecruiterCandidatesPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedCandidate(app)}
+                    onClick={() => openCandidateProfile(app)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-[#2557a7] hover:bg-blue-100"
                   >
                     <User className="h-3.5 w-3.5" />

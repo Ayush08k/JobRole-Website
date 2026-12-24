@@ -19,6 +19,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ApplyModal } from "@/components/ApplyModal";
 import { formatRelativeDate, formatSalary } from "@/lib/config";
 import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
+import { getCache, setCache } from "@/lib/cache";
 import type { Job } from "@/lib/types";
 
 export default function JobDetailPage() {
@@ -43,6 +44,13 @@ export default function JobDetailPage() {
       return;
     }
 
+    // Instant load from cache if user viewed this job previously
+    const cachedJob = getCache<Job>(`job_detail_${id}`);
+    if (cachedJob) {
+      setJob(cachedJob);
+      setLoading(false);
+    }
+
     const supabase = createClient();
     supabase
       .from("jobs")
@@ -50,7 +58,10 @@ export default function JobDetailPage() {
       .eq("id", id)
       .single()
       .then(({ data }) => {
-        if (data) setJob(data as Job);
+        if (data) {
+          setJob(data as Job);
+          setCache(`job_detail_${id}`, data as Job);
+        }
         setLoading(false);
       });
 

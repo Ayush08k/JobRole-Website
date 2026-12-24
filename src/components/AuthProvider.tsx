@@ -183,6 +183,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (mounted) setLoading(false);
     });
 
+    // Silently refresh JWT cookie once every 24 hours in the background (no re-login needed)
+    const LAST_REFRESH_KEY = "jobrole_last_jwt_refresh";
+    const lastRefresh =
+      typeof window !== "undefined"
+        ? Number(window.localStorage.getItem(LAST_REFRESH_KEY) || "0")
+        : 0;
+    if (Date.now() - lastRefresh > 1000 * 60 * 60 * 24) {
+      fetch("/api/auth/refresh", { method: "POST" })
+        .then((res) => {
+          if (res.ok && typeof window !== "undefined") {
+            window.localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
+          }
+        })
+        .catch(() => {
+          // ignore offline error
+        });
+    }
+
     return () => {
       mounted = false;
       subscription.unsubscribe();
