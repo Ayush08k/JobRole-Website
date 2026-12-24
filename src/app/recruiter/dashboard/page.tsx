@@ -148,7 +148,8 @@ function RecruiterDashboardInner() {
 
   const toggleJobStatus = async (job: JobWithCount) => {
     setConfirmReopenJob(null);
-    const nextStatus = job.status === "open" ? "closed" : "open";
+    const nextStatus: "open" | "closed" =
+      job.status === "open" ? "closed" : "open";
     if (!configured) {
       setJobs((prev) => {
         const updated = prev.map((j) =>
