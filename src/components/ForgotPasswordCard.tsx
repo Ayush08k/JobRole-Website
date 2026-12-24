@@ -30,6 +30,15 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  React.useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   const isRecruiter = role === "recruiter";
   const backHref = isRecruiter
@@ -67,6 +76,7 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
         setInfo(
           `A 6-digit OTP code has been sent to ${email.trim()}. Check your inbox (and spam folder).`
         );
+        setCooldown(60); // 1-minute cooldown before requesting another OTP
         setStep("otp");
       }
     } catch {
@@ -296,10 +306,12 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
               <button
                 type="button"
                 onClick={handleSendOtp}
-                disabled={loading}
-                className="w-full text-center text-xs font-semibold text-[#2557a7] hover:underline"
+                disabled={loading || cooldown > 0}
+                className="w-full text-center text-xs font-semibold text-[#2557a7] hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
               >
-                Didn&apos;t receive the code? Resend OTP
+                {cooldown > 0
+                  ? `Resend OTP in ${cooldown}s`
+                  : "Didn't receive the code? Resend OTP"}
               </button>
             </form>
           )}

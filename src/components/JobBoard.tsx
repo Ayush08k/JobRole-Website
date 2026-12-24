@@ -34,7 +34,7 @@ import {
   STATE_CITY_MAP,
   formatRelativeDate,
   formatSalary,
-  getStateLabel,
+
 } from "@/lib/config";
 import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
 import type { Job, JobType, WorkMode } from "@/lib/types";
@@ -43,20 +43,23 @@ const PAGE_SIZE = 10;
 const MAX_AUTO_LOADS = 2;
 
 interface JobBoardProps {
+  heading?: string;
+  initialJobs: Job[];
   initialCategory?: "jobs" | "internship" | "walk-in";
   initialStateSlug?: string;
 }
 
 export function JobBoard({
+  heading, initialJobs,
   initialCategory,
   initialStateSlug,
-}: JobBoardProps = {}) {
+}: JobBoardProps) {
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const { user, profile, configured, loading: authLoading } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
-  const [loadingJobs, setLoadingJobs] = useState(configured);
+  const [jobs, setJobs] = useState<Job[]>(initialJobs);
+  const [loadingJobs, setLoadingJobs] = useState(false);
   const [fetchError, setFetchError] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [autoLoadsDone, setAutoLoadsDone] = useState(0);
@@ -121,7 +124,7 @@ export function JobBoard({
   );
 
   const [selectedJobId, setSelectedJobId] = useState<string>(
-    configured ? "" : LOCAL_PREVIEW_JOBS[0].id
+    initialJobs[0]?.id || ""
   );
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -156,11 +159,13 @@ export function JobBoard({
     if (interestedFields.length > 0 && !initialCategory) {
       params.set("interests", interestedFields.join(","));
     }
+    if (initialCategory === "internship") params.set("jobType", "Internship");
+    if (initialCategory === "walk-in") params.set("jobType", "Walk-in");
     if (initialStateSlug && initialStateSlug !== "all-openings") {
       params.set("state", initialStateSlug);
     }
 
-    setLoadingJobs(true);
+    if (!initialJobs.length) setLoadingJobs(true);
     fetch(`/api/jobs?${params.toString()}`)
       .then((res) => res.json())
       .then((payload) => {
@@ -179,7 +184,7 @@ export function JobBoard({
         setFetchError("Could not reach /api/jobs.");
         setLoadingJobs(false);
       });
-  }, [configured, initialCategory, initialStateSlug, interestedFields]);
+  }, [configured, initialCategory, initialStateSlug, interestedFields, initialJobs]);
 
   useEffect(() => {
     if (!configured) {
@@ -334,6 +339,8 @@ export function JobBoard({
             if (interestedFields.length > 0 && !initialCategory) {
               params.set("interests", interestedFields.join(","));
             }
+            if (initialCategory === "internship") params.set("jobType", "Internship");
+            if (initialCategory === "walk-in") params.set("jobType", "Walk-in");
             if (initialStateSlug && initialStateSlug !== "all-openings") {
               params.set("state", initialStateSlug);
             }
@@ -464,31 +471,10 @@ export function JobBoard({
         <div className="relative mx-auto max-w-7xl px-4 pb-6 pt-10 sm:px-6 lg:px-8">
           <LiquidReveal className="mx-auto max-w-3xl text-center">
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-              {initialCategory ? (
-                <>
-                  {initialCategory === "internship"
-                    ? "Internships"
-                    : initialCategory === "walk-in"
-                    ? "Walk-in Drives"
-                    : "Jobs"}{" "}
-                  in{" "}
-                  <span className="text-[#2557a7]">
-                    {getStateLabel(initialStateSlug || "all-openings")}
-                  </span>
-                </>
-              ) : (
-                <>
-                  Find your{" "}
-                  <span className="text-[#2557a7]">dream</span>{" "}
-                  <span className="text-[#dc2626]">job</span> now
-                </>
-              )}
+              {heading ?? <>Find <span className="text-[#2557a7]">jobs in India</span> by skill and location</>}
             </h1>
             <p className="mt-2.5 text-sm text-slate-600 sm:text-base">
-              Explore verified opportunities
-              {initialStateSlug && initialStateSlug !== "all-openings"
-                ? ` in ${getStateLabel(initialStateSlug)}`
-                : " across India & remote"}
+              Compare salaries and experience requirements for freshers and experienced professionals.
             </p>
           </LiquidReveal>
 
@@ -856,9 +842,10 @@ export function JobBoard({
                         Posted {formatRelativeDate(job.created_at)}
                       </span>
                       <Link
+                        aria-label={`View ${job.title} at ${job.company_name}`}
                         href={`/jobs/${job.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="font-semibold text-[#2557a7] hover:underline lg:hidden"
+                        className="font-semibold text-[#2557a7] hover:underline"
                       >
                         View details →
                       </Link>

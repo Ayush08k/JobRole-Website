@@ -1,4 +1,6 @@
-"use client";
+import { seo } from "@/lib/seo";
+
+export const metadata = seo("/resources", "Resume Tips, Interview Preparation & Salary Advice", "Prepare for jobs in India with developer resume examples, interview practice, CTC comparisons and tips for contacting recruiters.");
 
 import React from "react";
 import Link from "next/link";
@@ -22,34 +24,26 @@ const GUIDES = [
   {
     icon: FileText,
     tag: "Resume Tips",
-    title: "How to Build an ATS-Friendly Developer Resume in 2026",
-    summary:
-      "Structure your impact metrics, tech stack keywords, and project links so recruiters shortlist you in under 10 seconds.",
-    readTime: "5 min read",
+    title: "How to write an ATS-friendly developer resume",
+    summary: "Use standard headings such as Skills, Projects and Experience. If a role calls for SQL, show where you used it. For example, describe the query you wrote to track weekly orders and link to a project with sample data.",
   },
   {
     icon: MessageSquare,
     tag: "Interviews",
-    title: "Top 15 Questions Hiring Managers Ask in Final Rounds",
-    summary:
-      "Practical frameworks for answering system design, ownership, and behavioral prompts with real-world clarity.",
-    readTime: "7 min read",
+    title: "How to answer a behavioural interview question",
+    summary: "Practise answering 'Tell me about a deadline you missed.' Explain what changed, when you alerted the team and what you delivered. End with one planning habit you changed on the next project.",
   },
   {
     icon: TrendingUp,
     tag: "Salary Guide",
-    title: "India & Remote Tech Salary Benchmarks by Experience",
-    summary:
-      "Compare realistic annual CTC ranges for Freshers, Mid-Level, and Senior Frontend, Backend, Data & Product roles.",
-    readTime: "6 min read",
+    title: "How to compare salary offers in India",
+    summary: "Ask for a breakdown of fixed pay, variable pay and employer contributions. A package of 8 lakh with 2 lakh tied to performance has less guaranteed pay than 7 lakh fixed. Compare commuting costs separately.",
   },
   {
     icon: Lightbulb,
     tag: "Job Search",
-    title: "Standing Out on Jobrole: Cold Notes That Get Replies",
-    summary:
-      "Write concise 3-line cover notes that directly match a recruiter's job requirements and boost interview callbacks.",
-    readTime: "4 min read",
+    title: "What to write in a message to a recruiter",
+    summary: "Name the role and job ID, give one example of relevant work and ask a specific question. For a frontend internship, share a live demo and ask whether the team can accommodate your college schedule.",
   },
 ];
 
@@ -65,7 +59,7 @@ export default function ResourcesPage() {
               Career Resources
             </span>
             <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-              Guides to help you <span className="text-[#2557a7]">land faster</span>
+              Resume tips and interview preparation
             </h1>
             <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-600 sm:text-base">
               Actionable resume checklists, interview prep, and salary insights
@@ -90,9 +84,7 @@ export default function ResourcesPage() {
                         <Icon className="h-3.5 w-3.5" />
                         {guide.tag}
                       </span>
-                      <span className="text-xs font-medium text-slate-400">
-                        {guide.readTime}
-                      </span>
+
                     </div>
                     <h2 className="mt-4 text-xl font-bold text-slate-900 transition group-hover:text-[#2557a7]">
                       {guide.title}
@@ -105,7 +97,7 @@ export default function ResourcesPage() {
                     href="/jobs"
                     className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-[#2557a7] hover:underline"
                   >
-                    Explore matching jobs
+                    Browse jobs in India
                     <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
                   </Link>
                 </article>

@@ -12,6 +12,13 @@ export function Footer() {
             className="h-7 w-auto object-contain"
           />
         </Link>
+        <nav aria-label="Explore jobs" className="flex flex-wrap justify-center gap-4 text-sm font-semibold text-[#2557a7]">
+          <Link href="/browse/jobs/remote">Work from home jobs</Link>
+          <Link href="/browse/internship/all-openings">Internships in India</Link>
+          <Link href="/browse/walk-in/all-openings">Walk-in interviews</Link>
+          <Link href="/companies">Companies hiring</Link>
+          <Link href="/resources">Career advice</Link>
+        </nav>
         <p className="max-w-md text-xs text-slate-500">
           Find your next opportunity or hire top talent faster. Powered by{" "}
           <span className="font-semibold text-slate-700">{PARENT_DOMAIN}</span>.

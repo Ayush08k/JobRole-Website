@@ -17,9 +17,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: `${SITE_NAME} — Find Jobs, Build Your Career | jobrole.freelanceayush.com`,
-  description:
-    "Search thousands of verified jobs across India & remote. Apply in one click as a Job Seeker or post jobs and hire top talent as a Recruiter on Jobrole.",
+  title: SITE_NAME,
+  robots: { index: false, follow: false },
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
   metadataBase: new URL(SITE_URL),
 };
 
@@ -30,7 +30,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="en-IN"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-[#f5f7fa] text-[#121224]">

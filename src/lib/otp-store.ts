@@ -1,7 +1,7 @@
 import crypto from "crypto";
 
 export const OTP_EXPIRY_MINUTES = 10;
-export const OTP_RESEND_COOLDOWN_SECONDS = 30;
+export const OTP_RESEND_COOLDOWN_SECONDS = 60; // 1 minute cooldown
 export const OTP_MAX_ATTEMPTS = 5;
 
 export function generateSixDigitOtp(): string {

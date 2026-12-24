@@ -1,0 +1,43 @@
+import { cache } from "react";
+import { notFound } from "next/navigation";
+import { createClient } from "./supabase/server";
+import { isSupabaseConfigured } from "./config";
+import { LOCAL_PREVIEW_JOBS } from "./local-jobs";
+import type { Job } from "./types";
+
+export const getJob = cache(async (id: string): Promise<Job> => {
+  if (!isSupabaseConfigured()) return LOCAL_PREVIEW_JOBS.find(j => j.id === id) ?? notFound();
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) notFound();
+  const db = await createClient();
+  const { data, error } = await db.from("jobs").select("*").eq("status", "open").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data ?? notFound();
+});
+
+export const firstJobs = cache(async (category = "jobs", state = "all-openings"): Promise<Job[]> => {
+  if (!isSupabaseConfigured()) return LOCAL_PREVIEW_JOBS;
+  const db = await createClient();
+  let query = db.from("jobs").select("*").eq("status", "open");
+  if (state === "remote") query = query.eq("work_mode", "Remote");
+  else if (state !== "all-openings") query = query.eq("state", state);
+  if (category !== "jobs") query = query.eq("job_type", category === "internship" ? "Internship" : "Walk-in");
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(10);
+  if (error) throw error;
+  return data ?? [];
+});
+
+type Listing = Pick<Job, "id" | "company_name" | "location" | "state" | "work_mode" | "job_type">;
+
+export const directory = cache(async (): Promise<Listing[]> => {
+  if (!isSupabaseConfigured()) return LOCAL_PREVIEW_JOBS;
+  const db = await createClient();
+  const rows: Listing[] = [];
+  while (true) {
+    const { data, error } = await db.from("jobs")
+      .select("id,company_name,location,state,work_mode,job_type")
+      .eq("status", "open").order("id").range(rows.length, rows.length + 499);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 500) return rows;
+  }
+});

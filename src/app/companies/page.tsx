@@ -1,10 +1,8 @@
-"use client";
-
-import React, { useEffect, useMemo, useState } from "react";
+import { directory } from "@/lib/public-jobs";
+import { isSupabaseConfigured } from "@/lib/config";
+import { seo } from "@/lib/seo";
 import Link from "next/link";
-import { Building2, MapPin, ArrowRight, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/components/AuthProvider";
+import { Building2, MapPin, ArrowRight } from "lucide-react";
 import { ConfigBanner } from "@/components/ConfigBanner";
 import {
   LiquidBlobBackdrop,
@@ -13,58 +11,36 @@ import {
   LiquidStagger,
   LiquidWaveDivider,
 } from "@/components/LiquidMotion";
-import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
-import type { Job } from "@/lib/types";
+export async function generateMetadata() {
+  return seo("/companies", "Companies Hiring in India", "Explore employers by city and see how many jobs each company has open in India.", isSupabaseConfigured() && (await directory()).length > 0);
+}
 
-export default function CompaniesPage() {
-  const { configured } = useAuth();
-  const [jobs, setJobs] = useState<Job[]>(configured ? [] : LOCAL_PREVIEW_JOBS);
-  const [loading, setLoading] = useState(configured);
-
-  useEffect(() => {
-    if (!configured) {
-      setJobs(LOCAL_PREVIEW_JOBS);
-      setLoading(false);
-      return;
+export default async function CompaniesPage() {
+  const jobs = await directory();
+  const map = new Map<
+    string,
+    {
+      name: string;
+      openRoles: number;
+      locations: Set<string>;
     }
-    const supabase = createClient();
-    supabase
-      .from("jobs")
-      .select("*")
-      .eq("status", "open")
-      .order("created_at", { ascending: false })
-      .then(({ data }) => {
-        if (data) setJobs(data as Job[]);
-        setLoading(false);
+  >();
+
+  for (const job of jobs) {
+    const existing = map.get(job.company_name);
+    if (existing) {
+      existing.openRoles += 1;
+      existing.locations.add(job.location);
+    } else {
+      map.set(job.company_name, {
+        name: job.company_name,
+        openRoles: 1,
+        locations: new Set([job.location]),
       });
-  }, [configured]);
-
-  const companies = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        name: string;
-        openRoles: number;
-        locations: Set<string>;
-      }
-    >();
-
-    for (const job of jobs) {
-      const existing = map.get(job.company_name);
-      if (existing) {
-        existing.openRoles += 1;
-        existing.locations.add(job.location);
-      } else {
-        map.set(job.company_name, {
-          name: job.company_name,
-          openRoles: 1,
-          locations: new Set([job.location]),
-        });
-      }
     }
+  }
 
-    return Array.from(map.values());
-  }, [jobs]);
+  const companies = Array.from(map.values());
 
   return (
     <div className="min-h-screen">
@@ -76,8 +52,7 @@ export default function CompaniesPage() {
               Top Companies <span className="text-[#2557a7]">Hiring Now</span>
             </h1>
             <p className="mt-2 max-w-xl text-sm text-slate-600">
-              Live employer directory fetched directly from Supabase job
-              postings.
+              Compare open positions and hiring locations at companies across India.
             </p>
           </LiquidReveal>
         </div>
@@ -90,19 +65,14 @@ export default function CompaniesPage() {
           <ConfigBanner compact />
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-7 w-7 animate-spin text-[#2557a7]" />
-          </div>
-        ) : companies.length === 0 ? (
+        {companies.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
             <Building2 className="mx-auto h-10 w-10 text-slate-300" />
             <h2 className="mt-3 text-lg font-bold text-slate-900">
               No companies listed yet
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Companies automatically appear here once recruiters post open jobs
-              in Supabase.
+              Companies automatically appear here once recruiters post open jobs.
             </p>
             <Link
               href="/recruiter/jobs/new"

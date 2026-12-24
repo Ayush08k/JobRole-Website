@@ -47,16 +47,20 @@ export async function POST(request: NextRequest) {
     const now = Date.now();
     const key = memoryKey(email, purpose);
     const existingMem = memoryOtpStore.get(key);
+    const cooldownSeconds =
+      purpose === "reset_password" ? 60 : OTP_RESEND_COOLDOWN_SECONDS;
     if (
       existingMem &&
-      now - existingMem.createdAt < OTP_RESEND_COOLDOWN_SECONDS * 1000
+      now - existingMem.createdAt < cooldownSeconds * 1000
     ) {
       const wait = Math.ceil(
-        (OTP_RESEND_COOLDOWN_SECONDS * 1000 - (now - existingMem.createdAt)) /
-          1000
+        (cooldownSeconds * 1000 - (now - existingMem.createdAt)) / 1000
       );
       return NextResponse.json(
-        { error: `Please wait ${wait}s before requesting another OTP.` },
+        {
+          error: `Please wait ${wait}s before requesting another OTP.`,
+          retryAfterSeconds: wait,
+        },
         { status: 429 }
       );
     }

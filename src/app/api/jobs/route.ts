@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
 
   // Primary: use SQL RPC public.get_paginated_jobs (prioritizes interests, then ALL open jobs across India)
-  const { data: rpcData, error: rpcError } = await supabase.rpc(
+  const { data: rpcData, error: rpcError } = state === "remote" ? { data: null, error: null } : await supabase.rpc(
     "get_paginated_jobs",
     {
       p_limit: limit,
@@ -62,7 +62,8 @@ export async function GET(request: NextRequest) {
   if (jobType && jobType !== "all") {
     query = query.eq("job_type", jobType);
   }
-  if (state && state !== "all-openings") {
+  if (state === "remote") query = query.eq("work_mode", "Remote");
+  else if (state && state !== "all-openings") {
     query = query.eq("state", state);
   }
 

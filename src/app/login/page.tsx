@@ -56,6 +56,70 @@ function UnifiedAuthContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [lockoutLeft, setLockoutLeft] = useState(0);
+
+  const MAX_LOGIN_ATTEMPTS = 5;
+  const LOCKOUT_MS = 10 * 60 * 1000; // 10 minutes
+
+  React.useEffect(() => {
+    if (lockoutLeft <= 0) return;
+    const t = window.setInterval(() => {
+      setLockoutLeft((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [lockoutLeft]);
+
+  const getLoginGuardKey = (addr: string) =>
+    `jobrole_login_guard_${addr.trim().toLowerCase()}`;
+
+  const checkLockout = (addr: string): number => {
+    if (typeof window === "undefined" || !addr.trim()) return 0;
+    try {
+      const raw = window.localStorage.getItem(getLoginGuardKey(addr));
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as { count: number; lockedUntil: number };
+      if (parsed.lockedUntil && Date.now() < parsed.lockedUntil) {
+        return Math.ceil((parsed.lockedUntil - Date.now()) / 1000);
+      }
+      return 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const recordFailedLogin = (addr: string): { locked: boolean; left: number } => {
+    if (typeof window === "undefined" || !addr.trim())
+      return { locked: false, left: MAX_LOGIN_ATTEMPTS - 1 };
+    const key = getLoginGuardKey(addr);
+    let count = 0;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { count: number; lockedUntil: number };
+        count = parsed.lockedUntil && Date.now() >= parsed.lockedUntil ? 0 : parsed.count || 0;
+      }
+    } catch {
+      count = 0;
+    }
+    count += 1;
+    if (count >= MAX_LOGIN_ATTEMPTS) {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({ count, lockedUntil: Date.now() + LOCKOUT_MS })
+      );
+      setLockoutLeft(600);
+      return { locked: true, left: 0 };
+    }
+    window.localStorage.setItem(key, JSON.stringify({ count, lockedUntil: 0 }));
+    return { locked: false, left: MAX_LOGIN_ATTEMPTS - count };
+  };
+
+  const clearFailedLogin = (addr: string) => {
+    if (typeof window !== "undefined" && addr.trim()) {
+      window.localStorage.removeItem(getLoginGuardKey(addr));
+    }
+    setLockoutLeft(0);
+  };
 
   const isRecruiter = role === "recruiter";
   const isRegister = mode === "register";
@@ -155,13 +219,32 @@ function UnifiedAuthContent() {
     setError("");
     setSuccessMsg("");
 
+    if (!isRegister) {
+      const remaining = checkLockout(email);
+      if (remaining > 0) {
+        setLockoutLeft(remaining);
+        const mins = Math.floor(remaining / 60);
+        const secs = remaining % 60;
+        setError(
+          `Too many incorrect passwords. Please wait ${mins}m ${String(secs).padStart(2, "0")}s before trying again.`
+        );
+        return;
+      }
+    }
+
     if (!configured) {
       if (!isRegister) {
         const res = demoLogin(email, password, role);
         if (!res.ok) {
-          setError(res.error || "Invalid demo credentials.");
+          const guard = recordFailedLogin(email);
+          setError(
+            guard.locked
+              ? "5 incorrect passwords entered. Account login locked for 10 minutes."
+              : `${res.error || "Invalid demo credentials."} (${guard.left} attempts left)`
+          );
           return;
         }
+        clearFailedLogin(email);
         if (redirectPath && role === "seeker") {
           router.push(redirectPath);
         } else {
@@ -251,10 +334,16 @@ function UnifiedAuthContent() {
           });
 
         if (signInError) {
-          setError(signInError.message);
+          const guard = recordFailedLogin(email);
+          setError(
+            guard.locked
+              ? "5 incorrect passwords entered. Account login locked for 10 minutes."
+              : `${signInError.message} (${guard.left} attempts left)`
+          );
           setLoading(false);
           return;
         }
+        clearFailedLogin(email);
 
         // Strict RBAC check
         let actualRole: UserRole | null = null;
