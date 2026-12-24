@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Briefcase,
   Building2,
@@ -37,6 +38,10 @@ function RecruiterDashboardInner() {
   }, [searchParams]);
   const [jobs, setJobs] = useState<JobWithCount[]>([]);
   const [loading, setLoading] = useState(configured);
+  const [confirmReopenJob, setConfirmReopenJob] =
+    useState<JobWithCount | null>(null);
+  const [confirmDeleteJob, setConfirmDeleteJob] =
+    useState<JobWithCount | null>(null);
 
   // Company profile form state (stored in public.profiles)
   const [fullName, setFullName] = useState("");
@@ -61,7 +66,35 @@ function RecruiterDashboardInner() {
   }, [profile]);
 
   const loadJobs = async () => {
-    if (!configured || !user) {
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem("jobrole_local_posted_jobs");
+          const localRows: Job[] = raw ? JSON.parse(raw) : [];
+          const rawApps = window.localStorage.getItem(
+            "jobrole_local_applications"
+          );
+          const localApps: { job_id: string }[] = rawApps
+            ? JSON.parse(rawApps)
+            : [];
+          const counts = new Map<string, number>();
+          for (const app of localApps) {
+            counts.set(app.job_id, (counts.get(app.job_id) || 0) + 1);
+          }
+          setJobs(
+            localRows.map((j) => ({
+              ...j,
+              applicantCount: counts.get(j.id) || 0,
+            }))
+          );
+        } catch {
+          setJobs([]);
+        }
+      }
+      setLoading(false);
+      return;
+    }
+    if (!user) {
       setLoading(false);
       return;
     }
@@ -105,9 +138,32 @@ function RecruiterDashboardInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [configured, user]);
 
+  const handleToggleClick = (job: JobWithCount) => {
+    if (job.status === "closed") {
+      setConfirmReopenJob(job);
+      return;
+    }
+    toggleJobStatus(job);
+  };
+
   const toggleJobStatus = async (job: JobWithCount) => {
-    if (!configured) return;
+    setConfirmReopenJob(null);
     const nextStatus = job.status === "open" ? "closed" : "open";
+    if (!configured) {
+      setJobs((prev) => {
+        const updated = prev.map((j) =>
+          j.id === job.id ? { ...j, status: nextStatus } : j
+        );
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "jobrole_local_posted_jobs",
+            JSON.stringify(updated)
+          );
+        }
+        return updated;
+      });
+      return;
+    }
     const supabase = createClient();
     const { error } = await supabase
       .from("jobs")
@@ -121,8 +177,20 @@ function RecruiterDashboardInner() {
   };
 
   const deleteJob = async (jobId: string) => {
-    if (!configured) return;
-    if (!confirm("Are you sure you want to delete this job posting?")) return;
+    setConfirmDeleteJob(null);
+    if (!configured) {
+      setJobs((prev) => {
+        const updated = prev.filter((j) => j.id !== jobId);
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "jobrole_local_posted_jobs",
+            JSON.stringify(updated)
+          );
+        }
+        return updated;
+      });
+      return;
+    }
     const supabase = createClient();
     const { error } = await supabase.from("jobs").delete().eq("id", jobId);
     if (!error) {
@@ -328,7 +396,7 @@ function RecruiterDashboardInner() {
                       {job.applicantCount} Applicants
                     </Link>
                     <button
-                      onClick={() => toggleJobStatus(job)}
+                      onClick={() => handleToggleClick(job)}
                       title={
                         job.status === "open" ? "Close job" : "Reopen job"
                       }
@@ -347,7 +415,7 @@ function RecruiterDashboardInner() {
                       )}
                     </button>
                     <button
-                      onClick={() => deleteJob(job.id)}
+                      onClick={() => setConfirmDeleteJob(job)}
                       title="Delete job"
                       className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
                     >
@@ -469,6 +537,115 @@ function RecruiterDashboardInner() {
           </button>
         </form>
       )}
+
+      {/* Animated Confirmation Popup: Reopen Closed Job */}
+      <AnimatePresence>
+        {confirmReopenJob && (
+          <motion.div
+            key="reopen-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setConfirmReopenJob(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              key="reopen-dialog"
+              initial={{ opacity: 0, scale: 0.92, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl"
+            >
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                <Eye className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Reopen this job?
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                <span className="font-semibold text-slate-900">
+                  {confirmReopenJob.title}
+                </span>{" "}
+                will become visible to job seekers again and accept new
+                applications.
+              </p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReopenJob(null)}
+                  className="rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleJobStatus(confirmReopenJob)}
+                  className="rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                >
+                  Yes, Reopen
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Animated Confirmation Popup: Delete Job */}
+      <AnimatePresence>
+        {confirmDeleteJob && (
+          <motion.div
+            key="delete-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setConfirmDeleteJob(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              key="delete-dialog"
+              initial={{ opacity: 0, scale: 0.92, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl"
+            >
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <Trash2 className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Delete this job posting?
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                <span className="font-semibold text-slate-900">
+                  {confirmDeleteJob.title}
+                </span>{" "}
+                will be permanently removed.
+              </p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteJob(null)}
+                  className="rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteJob(confirmDeleteJob.id)}
+                  className="rounded-xl bg-rose-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700"
+                >
+                  Yes, Delete
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -167,13 +167,25 @@ function SeekerDashboardInner() {
     if (!configured) {
       if (typeof window !== "undefined") {
         try {
-          const raw = window.localStorage.getItem("jobrole_saved_jobs");
-          const ids: string[] = raw ? JSON.parse(raw) : [];
-          setSavedJobs(
-            LOCAL_PREVIEW_JOBS.filter((j) => ids.includes(j.id))
+          const rawSaved = window.localStorage.getItem("jobrole_saved_jobs");
+          const savedIds: string[] = rawSaved ? JSON.parse(rawSaved) : [];
+          const rawPosted = window.localStorage.getItem(
+            "jobrole_local_posted_jobs"
           );
+          const postedJobs: Job[] = rawPosted ? JSON.parse(rawPosted) : [];
+          const allLocalJobs = [...postedJobs, ...LOCAL_PREVIEW_JOBS];
+          setSavedJobs(
+            allLocalJobs.filter((j) => savedIds.includes(j.id))
+          );
+
+          const rawApps = window.localStorage.getItem(
+            "jobrole_local_applications"
+          );
+          const localApps: Application[] = rawApps ? JSON.parse(rawApps) : [];
+          setApplications(localApps);
         } catch {
           setSavedJobs([]);
+          setApplications([]);
         }
       }
       setLoading(false);

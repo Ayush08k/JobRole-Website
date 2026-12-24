@@ -49,7 +49,29 @@ export default function JobApplicantsPage() {
   };
 
   useEffect(() => {
-    if (!configured || !jobId) {
+    if (!jobId) {
+      setLoading(false);
+      return;
+    }
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        try {
+          const rawJobs = window.localStorage.getItem(
+            "jobrole_local_posted_jobs"
+          );
+          const localJobs: Job[] = rawJobs ? JSON.parse(rawJobs) : [];
+          const matchedJob = localJobs.find((j) => j.id === jobId) || null;
+          setJob(matchedJob);
+
+          const rawApps = window.localStorage.getItem(
+            "jobrole_local_applications"
+          );
+          const localApps: Application[] = rawApps ? JSON.parse(rawApps) : [];
+          setApplications(localApps.filter((a) => a.job_id === jobId));
+        } catch {
+          setApplications([]);
+        }
+      }
       setLoading(false);
       return;
     }

@@ -76,6 +76,7 @@ create table if not exists public.jobs (
   responsibilities text[] default '{}',
   requirements text[] default '{}',
   openings integer not null default 1,
+  screening_questions jsonb not null default '[]'::jsonb,
   is_featured boolean not null default false,
   status text not null check (status in ('open', 'closed')) default 'open',
   created_at timestamptz not null default now(),
@@ -91,6 +92,13 @@ alter table public.jobs
   add column if not exists state text default '';
 alter table public.jobs
   add column if not exists field text default '';
+alter table public.jobs
+  add column if not exists screening_questions jsonb not null default '[]'::jsonb;
+
+-- Enforce maximum of 20 custom screening questions per job at the database level
+alter table public.jobs drop constraint if exists jobs_screening_questions_max_20;
+alter table public.jobs add constraint jobs_screening_questions_max_20
+  check (jsonb_typeof(screening_questions) = 'array' and jsonb_array_length(screening_questions) <= 20);
 
 -- Ensure existing jobs table allows 'Walk-in' in job_type check constraint
 alter table public.jobs drop constraint if exists jobs_job_type_check;
@@ -128,6 +136,7 @@ create table if not exists public.applications (
   resume_url text not null default '',
   resume_filename text default '',
   cover_letter text default '',
+  screening_answers jsonb not null default '[]'::jsonb,
   expected_salary integer,
   notice_period text default 'Immediate',
   status text not null check (status in ('applied', 'shortlisted', 'interview', 'rejected', 'hired')) default 'applied',
@@ -138,6 +147,8 @@ create table if not exists public.applications (
 
 alter table public.applications
   add column if not exists resume_filename text default '';
+alter table public.applications
+  add column if not exists screening_answers jsonb not null default '[]'::jsonb;
 
 -- 5. SAVED JOBS table (stores bookmarked jobs per seeker)
 create table if not exists public.saved_jobs (

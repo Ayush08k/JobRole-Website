@@ -33,10 +33,17 @@ export function CandidateProfileModal({
   application,
   onClose,
 }: CandidateProfileModalProps) {
+  const [modalTab, setModalTab] = React.useState<"profile" | "answers">("profile");
+
+  React.useEffect(() => {
+    setModalTab("profile");
+  }, [application?.id]);
+
   const seeker = application?.seeker;
   const resumeUrl = application?.resume_url || seeker?.resume_url || "";
   const resumeName =
     application?.resume_filename || seeker?.resume_filename || "Resume";
+  const answersCount = application?.screening_answers?.length || 0;
   const statusStyle = application
     ? STATUS_STYLES[application.status] || STATUS_STYLES.applied
     : STATUS_STYLES.applied;
@@ -100,8 +107,58 @@ export function CandidateProfileModal({
               </button>
             </div>
 
+            {/* Tabs: Candidate Profile vs Screening Answers */}
+            <div className="flex shrink-0 gap-2 border-b border-slate-100 px-6">
+              <button
+                type="button"
+                onClick={() => setModalTab("profile")}
+                className={`border-b-2 px-3 py-2.5 text-xs font-bold transition ${
+                  modalTab === "profile"
+                    ? "border-[#2557a7] text-[#2557a7]"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Candidate Profile
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalTab("answers")}
+                className={`border-b-2 px-3 py-2.5 text-xs font-bold transition ${
+                  modalTab === "answers"
+                    ? "border-[#2557a7] text-[#2557a7]"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Screening Answers ({answersCount})
+              </button>
+            </div>
+
             {/* Scrollable Read-Only Details */}
-            <div className="flex-1 space-y-5 overflow-y-auto p-6">
+            <div className="pane-scroll flex-1 space-y-5 overflow-y-auto p-6">
+              {modalTab === "answers" ? (
+                answersCount === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                    No custom screening questions were asked for this job.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {application.screening_answers!.map((qa, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5"
+                      >
+                        <p className="text-xs font-bold text-[#164081]">
+                          Q{idx + 1}. {qa.question}
+                        </p>
+                        <p className="mt-1 whitespace-pre-line text-sm text-slate-800">
+                          {qa.answer}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <>
               {/* Contact Grid */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700">
@@ -254,6 +311,25 @@ export function CandidateProfileModal({
                 </div>
               )}
 
+              {/* Interested Job Fields (Read-Only) */}
+              {seeker?.interested_fields && seeker.interested_fields.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Interested Job Fields
+                  </h3>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {seeker.interested_fields.map((field) => (
+                      <span
+                        key={field}
+                        className="rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700"
+                      >
+                        {field}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Cover Note */}
               {application.cover_letter && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -307,6 +383,8 @@ export function CandidateProfileModal({
                   </div>
                 )}
               </div>
+              </>
+              )}
             </div>
 
             {/* Footer */}

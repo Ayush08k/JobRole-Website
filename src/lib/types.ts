@@ -58,6 +58,11 @@ export interface Profile {
   updated_at?: string;
 }
 
+export interface ScreeningAnswer {
+  question: string;
+  answer: string;
+}
+
 export interface Job {
   id: string;
   job_code: string;
@@ -79,6 +84,7 @@ export interface Job {
   responsibilities?: string[];
   requirements?: string[];
   openings: number;
+  screening_questions?: string[];
   is_featured?: boolean;
   status: "open" | "closed";
   created_at: string;
@@ -95,6 +101,7 @@ export interface Application {
   resume_url: string;
   resume_filename?: string;
   cover_letter?: string;
+  screening_answers?: ScreeningAnswer[];
   expected_salary?: number | null;
   notice_period?: string;
   status: ApplicationStatus;

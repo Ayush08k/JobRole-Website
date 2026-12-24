@@ -47,7 +47,22 @@ export default function RecruiterCandidatesPage() {
   };
 
   useEffect(() => {
-    if (!configured || !user) {
+    if (!configured) {
+      if (typeof window !== "undefined") {
+        try {
+          const rawApps = window.localStorage.getItem(
+            "jobrole_local_applications"
+          );
+          const localApps: Application[] = rawApps ? JSON.parse(rawApps) : [];
+          setApplications(localApps);
+        } catch {
+          setApplications([]);
+        }
+      }
+      setLoading(false);
+      return;
+    }
+    if (!user) {
       setLoading(false);
       return;
     }

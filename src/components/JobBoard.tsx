@@ -130,8 +130,19 @@ export function JobBoard({
 
   useEffect(() => {
     if (!configured) {
-      setJobs(LOCAL_PREVIEW_JOBS);
-      setSelectedJobId(LOCAL_PREVIEW_JOBS[0].id);
+      let localPosted: Job[] = [];
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem("jobrole_local_posted_jobs");
+          const parsed: Job[] = raw ? JSON.parse(raw) : [];
+          localPosted = parsed.filter((j) => j.status === "open");
+        } catch {
+          localPosted = [];
+        }
+      }
+      const merged = [...localPosted, ...LOCAL_PREVIEW_JOBS];
+      setJobs(merged);
+      setSelectedJobId(merged[0]?.id || "");
       setServerHasMore(false);
       setLoadingJobs(false);
       return;

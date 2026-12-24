@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Briefcase, Loader2 } from "lucide-react";
+import { ArrowLeft, Briefcase, Loader2, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
@@ -34,17 +34,90 @@ export default function NewJobPage() {
   const [description, setDescription] = useState("");
   const [responsibilitiesText, setResponsibilitiesText] = useState("");
   const [requirementsText, setRequirementsText] = useState("");
+  const [screeningQuestions, setScreeningQuestions] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const MAX_QUESTIONS = 20;
+
+  const addQuestion = () => {
+    if (screeningQuestions.length >= MAX_QUESTIONS) return;
+    setScreeningQuestions((prev) => [...prev, ""]);
+  };
+
+  const updateQuestion = (index: number, value: string) => {
+    setScreeningQuestions((prev) =>
+      prev.map((q, i) => (i === index ? value : q))
+    );
+  };
+
+  const removeQuestion = (index: number) => {
+    setScreeningQuestions((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
     if (!configured) {
-      setError(
-        "Supabase is not configured yet. Add your project keys to .env.local to post live jobs."
-      );
+      const cleanedQuestions = screeningQuestions
+        .map((q) => q.trim())
+        .filter(Boolean)
+        .slice(0, MAX_QUESTIONS);
+      const localRaw =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem("jobrole_local_posted_jobs")
+          : null;
+      let existing: Record<string, unknown>[] = [];
+      try {
+        existing = localRaw ? JSON.parse(localRaw) : [];
+      } catch {
+        existing = [];
+      }
+      const nextNum = 1015 + existing.length;
+      const jobCode = `JOB-2026-${nextNum}`;
+      const newJob = {
+        id: `local-posted-${Date.now()}`,
+        job_code: jobCode,
+        recruiter_id: user?.id || "demo-recruiter-1",
+        title: title.trim(),
+        company_name: (companyName || profile?.company_name || "Demo Company").trim(),
+        field,
+        state: stateVal,
+        location: location.trim(),
+        work_mode: workMode,
+        job_type: jobType,
+        experience_min: Number(expMin) || 0,
+        experience_max: Number(expMax) || 2,
+        salary_min: salaryMin ? Number(salaryMin) : null,
+        salary_max: salaryMax ? Number(salaryMax) : null,
+        currency: "INR",
+        openings: Number(openings) || 1,
+        skills: skillsText
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        description: description.trim(),
+        responsibilities: responsibilitiesText
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        requirements: requirementsText
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        screening_questions: cleanedQuestions,
+        status: "open",
+        created_at: new Date().toISOString(),
+      };
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "jobrole_local_posted_jobs",
+          JSON.stringify([newJob, ...existing])
+        );
+      }
+      router.push(`/recruiter/dashboard?created=${encodeURIComponent(jobCode)}`);
+      router.refresh();
       return;
     }
 
@@ -90,6 +163,10 @@ export default function NewJobPage() {
           description: description.trim(),
           responsibilities,
           requirements,
+          screening_questions: screeningQuestions
+            .map((q) => q.trim())
+            .filter(Boolean)
+            .slice(0, MAX_QUESTIONS),
           status: "open",
         })
         .select("id, job_code")
@@ -406,6 +483,66 @@ export default function NewJobPage() {
               placeholder={"2+ years experience with React/Next.js\nStrong SQL & API fundamentals"}
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
             />
+          </div>
+
+          {/* Custom Screening Questions (max 20) */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Custom Screening Questions
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Optional for you, compulsory for applicants to answer before
+                  applying (max {MAX_QUESTIONS} questions).
+                </p>
+              </div>
+              <span className="rounded-full bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#2557a7] border border-slate-200">
+                {screeningQuestions.length} / {MAX_QUESTIONS}
+              </span>
+            </div>
+
+            {screeningQuestions.length > 0 && (
+              <div className="space-y-2.5">
+                {screeningQuestions.map((question, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="mt-2.5 w-7 shrink-0 text-right font-mono text-xs font-bold text-slate-500">
+                      Q{idx + 1}.
+                    </span>
+                    <input
+                      type="text"
+                      value={question}
+                      onChange={(e) => updateQuestion(idx, e.target.value)}
+                      placeholder="e.g., How many years of production React experience do you have?"
+                      className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeQuestion(idx)}
+                      aria-label={`Remove question ${idx + 1}`}
+                      className="mt-1 rounded-lg p-2 text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {screeningQuestions.length < MAX_QUESTIONS ? (
+              <button
+                type="button"
+                onClick={addQuestion}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#2557a7] bg-white px-4 py-2 text-xs font-bold text-[#2557a7] transition hover:bg-blue-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Custom Question
+              </button>
+            ) : (
+              <p className="text-xs font-semibold text-amber-700">
+                Maximum limit of {MAX_QUESTIONS} questions reached.
+              </p>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-2">

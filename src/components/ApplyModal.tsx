@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   CheckCircle2,
   ExternalLink,
@@ -21,6 +22,10 @@ interface ApplyModalProps {
 
 export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
   const { user, profile, configured } = useAuth();
+  const questions = (job.screening_questions || []).filter((q) => q.trim());
+  const [answers, setAnswers] = useState<string[]>(() =>
+    questions.map(() => "")
+  );
   const [coverLetter, setCoverLetter] = useState("");
   const [expectedSalary, setExpectedSalary] = useState("");
   const [noticePeriod, setNoticePeriod] = useState("Immediate");
@@ -50,10 +55,63 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
     e.preventDefault();
     setError("");
 
-    if (!configured) {
+    const unansweredIndex = questions.findIndex(
+      (_, i) => !(answers[i] || "").trim()
+    );
+    if (unansweredIndex !== -1) {
       setError(
-        "Supabase is not configured yet. Add your project keys to .env.local to submit applications to the database."
+        `Please answer all custom screening questions before applying (Question ${
+          unansweredIndex + 1
+        } is required).`
       );
+      return;
+    }
+
+    const screeningAnswers = questions.map((question, i) => ({
+      question,
+      answer: (answers[i] || "").trim(),
+    }));
+
+    if (!configured) {
+      setSubmitting(true);
+      try {
+        if (typeof window !== "undefined") {
+          const raw = window.localStorage.getItem("jobrole_local_applications");
+          const existing = raw ? JSON.parse(raw) : [];
+          const already = existing.some(
+            (a: { job_id: string; seeker_id: string }) =>
+              a.job_id === job.id && a.seeker_id === (user?.id || "demo-seeker-1")
+          );
+          if (already) {
+            setError("You have already applied to this job.");
+            setSubmitting(false);
+            return;
+          }
+          const newApp = {
+            id: `local-app-${Date.now()}`,
+            job_id: job.id,
+            seeker_id: user?.id || "demo-seeker-1",
+            resume_url: profile?.resume_url || "",
+            resume_filename: profile?.resume_filename || "",
+            cover_letter: coverLetter.trim(),
+            screening_answers: screeningAnswers,
+            expected_salary: expectedSalary ? Number(expectedSalary) : null,
+            notice_period: noticePeriod,
+            status: "applied",
+            created_at: new Date().toISOString(),
+            job,
+            seeker: profile,
+          };
+          window.localStorage.setItem(
+            "jobrole_local_applications",
+            JSON.stringify([newApp, ...existing])
+          );
+        }
+        setSuccess(true);
+        onApplied?.(job.id);
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -85,6 +143,7 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
           resume_url: resumeUrl,
           resume_filename: resumeFilename,
           cover_letter: coverLetter.trim(),
+          screening_answers: screeningAnswers,
           expected_salary: expectedSalary ? Number(expectedSalary) : null,
           notice_period: noticePeriod,
           status: "applied",
@@ -110,15 +169,23 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div
-        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl"
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 12 }}
+        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
+        <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
               Apply for {job.title}
@@ -139,7 +206,7 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
           </button>
         </div>
 
-        <div className="p-6">
+        <div className="pane-scroll flex-1 overflow-y-auto p-6">
           {success ? (
             <div className="space-y-4 py-6 text-center">
               <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
@@ -315,6 +382,40 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                 </div>
               </div>
 
+              {/* Compulsory Custom Screening Questions from Recruiter */}
+              {questions.length > 0 && (
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Recruiter Questions{" "}
+                    <span className="text-xs font-semibold text-rose-600">
+                      (All required)
+                    </span>
+                  </h3>
+                  {questions.map((question, idx) => (
+                    <div key={idx}>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        {idx + 1}. {question}{" "}
+                        <span className="text-rose-600">*</span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        required
+                        value={answers[idx] || ""}
+                        onChange={(e) =>
+                          setAnswers((prev) => {
+                            const next = [...prev];
+                            next[idx] = e.target.value;
+                            return next;
+                          })
+                        }
+                        placeholder="Type your answer..."
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Cover Note / Message to Recruiter (Optional)
@@ -348,7 +449,7 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
             </form>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
