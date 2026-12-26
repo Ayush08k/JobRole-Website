@@ -155,8 +155,17 @@ export async function POST(request: NextRequest) {
     if (!brevoRes.ok) {
       const errBody = await brevoRes.text();
       console.error("Brevo API error:", brevoRes.status, errBody);
+      let detail = "";
+      try {
+        const parsed = JSON.parse(errBody);
+        detail = parsed?.message ? ` (${parsed.message})` : "";
+      } catch {
+        detail = "";
+      }
       return NextResponse.json(
-        { error: "Failed to send OTP email via Brevo. Check your API key and verified sender email." },
+        {
+          error: `Brevo failed to send OTP${detail}. Check your API key and verified sender email.`,
+        },
         { status: 502 }
       );
     }
