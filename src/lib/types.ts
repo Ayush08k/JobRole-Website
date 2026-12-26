@@ -47,11 +47,17 @@ export interface Profile {
   bio?: string;
   skills?: string[];
   interested_fields?: string[];
+  work_status?: string;
+  target_role?: string;
+  highest_education?: string;
   experience_years?: number;
   experiences?: ExperienceItem[];
   certificates?: CertificateItem[];
   company_name?: string;
   company_website?: string;
+  recruiter_designation?: string;
+  company_size?: string;
+  company_industry?: string;
   resume_url?: string;
   resume_filename?: string;
   created_at?: string;

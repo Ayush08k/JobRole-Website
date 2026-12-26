@@ -40,12 +40,17 @@ function RecruiterDashboardInner() {
   const [loading, setLoading] = useState(configured);
   const [confirmReopenJob, setConfirmReopenJob] =
     useState<JobWithCount | null>(null);
+  const [confirmCloseJob, setConfirmCloseJob] =
+    useState<JobWithCount | null>(null);
   const [confirmDeleteJob, setConfirmDeleteJob] =
     useState<JobWithCount | null>(null);
 
   // Company profile form state (stored in public.profiles)
   const [fullName, setFullName] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [recruiterDesignation, setRecruiterDesignation] = useState("");
+  const [companySize, setCompanySize] = useState("11-50");
+  const [companyIndustry, setCompanyIndustry] = useState("IT & Software");
   const [companyWebsite, setCompanyWebsite] = useState("");
   const [phone, setPhone] = useState("");
   const [location, setLocation] = useState("");
@@ -58,6 +63,9 @@ function RecruiterDashboardInner() {
     if (profile) {
       setFullName(profile.full_name || "");
       setCompanyName(profile.company_name || "");
+      setRecruiterDesignation(profile.recruiter_designation || "");
+      setCompanySize(profile.company_size || "11-50");
+      setCompanyIndustry(profile.company_industry || "IT & Software");
       setCompanyWebsite(profile.company_website || "");
       setPhone(profile.phone || "");
       setLocation(profile.location || "");
@@ -143,11 +151,12 @@ function RecruiterDashboardInner() {
       setConfirmReopenJob(job);
       return;
     }
-    toggleJobStatus(job);
+    setConfirmCloseJob(job);
   };
 
   const toggleJobStatus = async (job: JobWithCount) => {
     setConfirmReopenJob(null);
+    setConfirmCloseJob(null);
     const nextStatus: "open" | "closed" =
       job.status === "open" ? "closed" : "open";
     if (!configured) {
@@ -215,6 +224,9 @@ function RecruiterDashboardInner() {
           role: "recruiter",
           full_name: fullName.trim(),
           company_name: companyName.trim(),
+          recruiter_designation: recruiterDesignation.trim(),
+          company_size: companySize,
+          company_industry: companyIndustry,
           company_website: companyWebsite.trim(),
           phone: phone.trim(),
           location: location.trim(),
@@ -448,10 +460,11 @@ function RecruiterDashboardInner() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Recruiter Full Name
+                Recruiter Full Name <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
+                required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
@@ -459,7 +472,7 @@ function RecruiterDashboardInner() {
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Company Name
+                Registered Company Name <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
@@ -471,13 +484,65 @@ function RecruiterDashboardInner() {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Your Designation <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={recruiterDesignation}
+                onChange={(e) => setRecruiterDesignation(e.target.value)}
+                placeholder="e.g., HR Manager"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Company Size <span className="text-rose-600">*</span>
+              </label>
+              <select
+                value={companySize}
+                onChange={(e) => setCompanySize(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+              >
+                <option value="1-10">1 - 10 employees</option>
+                <option value="11-50">11 - 50 employees</option>
+                <option value="51-200">51 - 200 employees</option>
+                <option value="201-500">201 - 500 employees</option>
+                <option value="500+">500+ employees</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Industry <span className="text-rose-600">*</span>
+              </label>
+              <select
+                value={companyIndustry}
+                onChange={(e) => setCompanyIndustry(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+              >
+                <option>IT & Software</option>
+                <option>Fintech</option>
+                <option>E-commerce</option>
+                <option>Healthcare</option>
+                <option>Education</option>
+                <option>Marketing & Agency</option>
+                <option>Manufacturing</option>
+                <option>Other</option>
+              </select>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Company Website
+                Official Company Website <span className="text-rose-600">*</span>
               </label>
               <input
                 type="url"
+                required
                 value={companyWebsite}
                 onChange={(e) => setCompanyWebsite(e.target.value)}
                 placeholder="https://freelanceayush.com"
@@ -486,10 +551,11 @@ function RecruiterDashboardInner() {
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-                Contact Phone
+                Official Contact Phone <span className="text-rose-600">*</span>
               </label>
               <input
                 type="tel"
+                required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+91 98765 43210"
@@ -500,10 +566,11 @@ function RecruiterDashboardInner() {
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              Headquarters / Location
+              Headquarters / Office Location <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
+              required
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="e.g., Bengaluru, India"
@@ -513,10 +580,11 @@ function RecruiterDashboardInner() {
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              About Company
+              About Company <span className="text-rose-600">*</span>
             </label>
             <textarea
               rows={3}
+              required
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Briefly describe your company, culture, and mission..."
@@ -587,6 +655,61 @@ function RecruiterDashboardInner() {
                   className="rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
                 >
                   Yes, Reopen
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Animated Confirmation Popup: Close / Stop Hiring Job */}
+      <AnimatePresence>
+        {confirmCloseJob && (
+          <motion.div
+            key="close-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setConfirmCloseJob(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              key="close-dialog"
+              initial={{ opacity: 0, scale: 0.92, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl"
+            >
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                <EyeOff className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Stop hiring &amp; close job?
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                <span className="font-semibold text-slate-900">
+                  {confirmCloseJob.title}
+                </span>{" "}
+                will be hidden from job seekers and stop accepting new
+                applications. You can reopen it anytime.
+              </p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmCloseJob(null)}
+                  className="rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleJobStatus(confirmCloseJob)}
+                  className="rounded-xl bg-amber-600 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700"
+                >
+                  Yes, Close Job
                 </button>
               </div>
             </motion.div>

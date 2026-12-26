@@ -96,7 +96,32 @@ export default function JobApplicantsPage() {
     applicationId: string,
     status: ApplicationStatus
   ) => {
-    if (!configured) return;
+    if (!configured) {
+      setApplications((prev) => {
+        const next = prev.map((a) =>
+          a.id === applicationId ? { ...a, status } : a
+        );
+        if (typeof window !== "undefined") {
+          try {
+            const raw = window.localStorage.getItem(
+              "jobrole_local_applications"
+            );
+            const allApps: Application[] = raw ? JSON.parse(raw) : [];
+            const merged = allApps.map((a) =>
+              a.id === applicationId ? { ...a, status } : a
+            );
+            window.localStorage.setItem(
+              "jobrole_local_applications",
+              JSON.stringify(merged)
+            );
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
+      return;
+    }
     const supabase = createClient();
     const { error } = await supabase
       .from("applications")

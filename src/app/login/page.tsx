@@ -40,7 +40,20 @@ function UnifiedAuthContent() {
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [location, setLocation] = useState("");
+  // Seeker-specific Naukri/Indeed registration fields
+  const [workStatus, setWorkStatus] = useState<"Fresher" | "Experienced">(
+    "Fresher"
+  );
+  const [expYears, setExpYears] = useState("0");
+  const [currentRole, setCurrentRole] = useState("");
+  const [highestEducation, setHighestEducation] = useState("Graduate");
+  // Recruiter-specific Naukri/Indeed registration fields
   const [companyName, setCompanyName] = useState("");
+  const [recruiterDesignation, setRecruiterDesignation] = useState("");
+  const [companySize, setCompanySize] = useState("11-50");
+  const [companyIndustry, setCompanyIndustry] = useState("IT & Software");
+  const [companyWebsite, setCompanyWebsite] = useState("");
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
@@ -290,8 +303,25 @@ function UnifiedAuthContent() {
               data: {
                 full_name: fullName.trim(),
                 phone: phone.trim(),
+                location: location.trim(),
                 role,
-                company_name: isRecruiter ? companyName.trim() : "",
+                ...(isRecruiter
+                  ? {
+                      company_name: companyName.trim(),
+                      recruiter_designation: recruiterDesignation.trim(),
+                      company_size: companySize,
+                      company_industry: companyIndustry,
+                      company_website: companyWebsite.trim(),
+                    }
+                  : {
+                      work_status: workStatus,
+                      experience_years:
+                        workStatus === "Experienced"
+                          ? Number(expYears) || 1
+                          : 0,
+                      target_role: currentRole.trim(),
+                      highest_education: highestEducation,
+                    }),
               },
             },
           });
@@ -310,8 +340,23 @@ function UnifiedAuthContent() {
               email: email.trim(),
               full_name: fullName.trim(),
               phone: phone.trim(),
+              location: location.trim(),
               role,
-              company_name: isRecruiter ? companyName.trim() : "",
+              ...(isRecruiter
+                ? {
+                    company_name: companyName.trim(),
+                    recruiter_designation: recruiterDesignation.trim(),
+                    company_size: companySize,
+                    company_industry: companyIndustry,
+                    company_website: companyWebsite.trim(),
+                  }
+                : {
+                    work_status: workStatus,
+                    experience_years:
+                      workStatus === "Experienced" ? Number(expYears) || 1 : 0,
+                    target_role: currentRole.trim(),
+                    highest_education: highestEducation,
+                  }),
               email_verified: true,
               email_verified_at: new Date().toISOString(),
             },
@@ -551,27 +596,222 @@ function UnifiedAuthContent() {
                 </div>
               )}
 
-              {isRegister && isRecruiter && (
-                <div>
-                  <label
-                    htmlFor="companyName"
-                    className="mb-1.5 block text-sm font-semibold text-slate-700"
-                  >
-                    Company Name
-                  </label>
-                  <div className="relative">
-                    <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              {isRegister && !isRecruiter && (
+                <>
+                  <div>
+                    <label
+                      htmlFor="seekerLocation"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Current City / Location *
+                    </label>
                     <input
-                      id="companyName"
+                      id="seekerLocation"
                       type="text"
                       required
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="e.g., FreelanceAyush Tech Labs"
-                      className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="e.g., Bengaluru, Noida, Remote"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
                     />
                   </div>
-                </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                        Work Status *
+                      </label>
+                      <select
+                        value={workStatus}
+                        onChange={(e) =>
+                          setWorkStatus(
+                            e.target.value as "Fresher" | "Experienced"
+                          )
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      >
+                        <option value="Fresher">Fresher (0 yr)</option>
+                        <option value="Experienced">Experienced</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                        Highest Education *
+                      </label>
+                      <select
+                        value={highestEducation}
+                        onChange={(e) => setHighestEducation(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      >
+                        <option>10th Pass</option>
+                        <option>12th Pass</option>
+                        <option>Diploma</option>
+                        <option>Graduate</option>
+                        <option>Postgraduate</option>
+                        <option>PhD</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {workStatus === "Experienced" && (
+                    <div>
+                      <label
+                        htmlFor="seekerExp"
+                        className="mb-1.5 block text-sm font-semibold text-slate-700"
+                      >
+                        Total Experience (Years)
+                      </label>
+                      <input
+                        id="seekerExp"
+                        type="number"
+                        min={1}
+                        max={40}
+                        value={expYears}
+                        onChange={(e) => setExpYears(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="currentRole"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Current / Target Role
+                    </label>
+                    <input
+                      id="currentRole"
+                      type="text"
+                      value={currentRole}
+                      onChange={(e) => setCurrentRole(e.target.value)}
+                      placeholder="e.g., Frontend Developer, Data Analyst"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                    />
+                  </div>
+                </>
+              )}
+
+              {isRegister && isRecruiter && (
+                <>
+                  <div>
+                    <label
+                      htmlFor="companyName"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Company Name *
+                    </label>
+                    <div className="relative">
+                      <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="companyName"
+                        type="text"
+                        required
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        placeholder="e.g., FreelanceAyush Tech Labs"
+                        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="designation"
+                        className="mb-1.5 block text-sm font-semibold text-slate-700"
+                      >
+                        Your Designation *
+                      </label>
+                      <input
+                        id="designation"
+                        type="text"
+                        required
+                        value={recruiterDesignation}
+                        onChange={(e) =>
+                          setRecruiterDesignation(e.target.value)
+                        }
+                        placeholder="e.g., HR Manager, Founder"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                        Company Size *
+                      </label>
+                      <select
+                        value={companySize}
+                        onChange={(e) => setCompanySize(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      >
+                        <option value="1-10">1 - 10 employees</option>
+                        <option value="11-50">11 - 50 employees</option>
+                        <option value="51-200">51 - 200 employees</option>
+                        <option value="201-500">201 - 500 employees</option>
+                        <option value="500+">500+ employees</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                        Industry *
+                      </label>
+                      <select
+                        value={companyIndustry}
+                        onChange={(e) => setCompanyIndustry(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      >
+                        <option>IT & Software</option>
+                        <option>Fintech</option>
+                        <option>E-commerce</option>
+                        <option>Healthcare</option>
+                        <option>Education</option>
+                        <option>Marketing & Agency</option>
+                        <option>Manufacturing</option>
+                        <option>Other</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="recLocation"
+                        className="mb-1.5 block text-sm font-semibold text-slate-700"
+                      >
+                        Company Location *
+                      </label>
+                      <input
+                        id="recLocation"
+                        type="text"
+                        required
+                        value={location}
+                        onChange={(e) => setLocation(e.target.value)}
+                        placeholder="e.g., Bengaluru, India"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="compWebsite"
+                      className="mb-1.5 block text-sm font-semibold text-slate-700"
+                    >
+                      Company Website (Optional)
+                    </label>
+                    <input
+                      id="compWebsite"
+                      type="url"
+                      value={companyWebsite}
+                      onChange={(e) => setCompanyWebsite(e.target.value)}
+                      placeholder="https://yourcompany.com"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+                    />
+                  </div>
+                </>
               )}
 
               {/* Email field (with inline Send OTP button on Register) */}

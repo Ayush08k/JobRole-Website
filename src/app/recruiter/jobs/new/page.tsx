@@ -40,6 +40,21 @@ export default function NewJobPage() {
 
   const MAX_QUESTIONS = 20;
 
+  // Enforce genuine company profile completion before posting any job (like Indeed / Naukri)
+  const missingCompanyFields: string[] = [];
+  if (configured && profile?.role === "recruiter") {
+    if (!profile.full_name?.trim()) missingCompanyFields.push("Recruiter Full Name");
+    if (!profile.company_name?.trim()) missingCompanyFields.push("Registered Company Name");
+    if (!profile.recruiter_designation?.trim()) missingCompanyFields.push("Your Designation");
+    if (!profile.company_size?.trim()) missingCompanyFields.push("Company Size");
+    if (!profile.company_industry?.trim()) missingCompanyFields.push("Industry");
+    if (!profile.company_website?.trim()) missingCompanyFields.push("Official Company Website");
+    if (!profile.phone?.trim()) missingCompanyFields.push("Official Contact Phone");
+    if (!profile.location?.trim()) missingCompanyFields.push("Office / HQ Location");
+    if (!profile.bio?.trim()) missingCompanyFields.push("About Company");
+  }
+  const companyProfileIncomplete = missingCompanyFields.length > 0;
+
   const addQuestion = () => {
     if (screeningQuestions.length >= MAX_QUESTIONS) return;
     setScreeningQuestions((prev) => [...prev, ""]);
@@ -58,6 +73,15 @@ export default function NewJobPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (companyProfileIncomplete) {
+      setError(
+        `Please complete your Company Profile before posting a job. Missing: ${missingCompanyFields.join(
+          ", "
+        )}.`
+      );
+      return;
+    }
 
     if (!configured) {
       const cleanedQuestions = screeningQuestions
@@ -219,6 +243,25 @@ export default function NewJobPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
+          {companyProfileIncomplete && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-bold">
+                Complete your Company Profile before posting a job
+              </p>
+              <p className="mt-1 text-xs">
+                Missing required fields:{" "}
+                <span className="font-semibold">
+                  {missingCompanyFields.join(", ")}
+                </span>
+              </p>
+              <Link
+                href="/recruiter/dashboard?tab=company"
+                className="mt-3 inline-block rounded-lg bg-[#2557a7] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#164081]"
+              >
+                Complete Company Profile →
+              </Link>
+            </div>
+          )}
           {error && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">
               {error}

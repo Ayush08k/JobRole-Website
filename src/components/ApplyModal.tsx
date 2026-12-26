@@ -1,18 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
+  Building2,
   CheckCircle2,
   ExternalLink,
   FileText,
+  Globe,
   Loader2,
+  MapPin,
+  Phone,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "./AuthProvider";
-import type { Job } from "@/lib/types";
+import type { Job, Profile } from "@/lib/types";
 
 interface ApplyModalProps {
   job: Job;
@@ -32,6 +36,28 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [companyInfo, setCompanyInfo] = useState<Partial<Profile> | null>(null);
+
+  useEffect(() => {
+    if (!configured) {
+      setCompanyInfo({
+        company_name: job.company_name,
+        location: job.location,
+      });
+      return;
+    }
+    const supabase = createClient();
+    supabase
+      .from("profiles")
+      .select(
+        "company_name, company_website, company_size, company_industry, phone, location, bio"
+      )
+      .eq("id", job.recruiter_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) setCompanyInfo(data as Partial<Profile>);
+      });
+  }, [configured, job.recruiter_id, job.company_name, job.location]);
 
   const isRecruiter = profile?.role === "recruiter";
 
@@ -294,6 +320,58 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                   {error}
                 </div>
               )}
+
+              {/* Company Details visible to Job Seeker before applying */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs text-slate-700">
+                <p className="flex items-center gap-1.5 font-bold text-slate-900">
+                  <Building2 className="h-3.5 w-3.5 text-[#2557a7]" />
+                  {companyInfo?.company_name || job.company_name}
+                  {companyInfo?.company_industry && (
+                    <span className="font-normal text-slate-500">
+                      • {companyInfo.company_industry}
+                    </span>
+                  )}
+                  {companyInfo?.company_size && (
+                    <span className="font-normal text-slate-500">
+                      • {companyInfo.company_size} employees
+                    </span>
+                  )}
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
+                  {(companyInfo?.location || job.location) && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                      {companyInfo?.location || job.location}
+                    </span>
+                  )}
+                  {companyInfo?.phone && (
+                    <a
+                      href={`tel:${companyInfo.phone}`}
+                      className="inline-flex items-center gap-1 font-medium text-[#2557a7] hover:underline"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      {companyInfo.phone}
+                    </a>
+                  )}
+                  {companyInfo?.company_website && (
+                    <a
+                      href={companyInfo.company_website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#2557a7] hover:underline"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      Website
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+                {companyInfo?.bio && (
+                  <p className="mt-1.5 line-clamp-2 text-[11px] text-slate-500">
+                    {companyInfo.bio}
+                  </p>
+                )}
+              </div>
 
               {/* Profile snapshot automatically shared with the recruiter */}
               <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs text-slate-700">

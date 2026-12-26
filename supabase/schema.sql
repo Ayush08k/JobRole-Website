@@ -29,11 +29,17 @@ create table if not exists public.profiles (
   bio text default '',
   skills text[] default '{}',
   interested_fields text[] default '{}',
+  work_status text default 'Fresher',
+  target_role text default '',
+  highest_education text default '',
   experience_years integer default 0,
   experiences jsonb not null default '[]'::jsonb,
   certificates jsonb not null default '[]'::jsonb,
   company_name text default '',
   company_website text default '',
+  recruiter_designation text default '',
+  company_size text default '',
+  company_industry text default '',
   resume_url text default '',
   resume_filename text default '',
   created_at timestamptz not null default now(),
@@ -53,6 +59,18 @@ alter table public.profiles
   add column if not exists certificates jsonb not null default '[]'::jsonb;
 alter table public.profiles
   add column if not exists interested_fields text[] default '{}';
+alter table public.profiles
+  add column if not exists work_status text default 'Fresher';
+alter table public.profiles
+  add column if not exists target_role text default '';
+alter table public.profiles
+  add column if not exists highest_education text default '';
+alter table public.profiles
+  add column if not exists recruiter_designation text default '';
+alter table public.profiles
+  add column if not exists company_size text default '';
+alter table public.profiles
+  add column if not exists company_industry text default '';
 
 -- 3. JOBS table (stores all Recruiter job postings with human-readable job_code)
 create table if not exists public.jobs (
@@ -159,7 +177,7 @@ create table if not exists public.saved_jobs (
   unique (job_id, seeker_id)
 );
 
--- 6. Auto-create profile trigger on signup (stores full_name, role, phone, company_name, email_verified)
+-- 6. Auto-create profile trigger on signup (stores ALL registration form fields)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -167,19 +185,31 @@ security definer set search_path = public
 as $$
 begin
   insert into public.profiles (
-    id, email, full_name, phone, role, company_name, email_verified, email_verified_at
+    id, email, full_name, phone, location, role,
+    work_status, target_role, highest_education, experience_years,
+    company_name, recruiter_designation, company_size, company_industry, company_website,
+    email_verified, email_verified_at
   )
   values (
     new.id,
     coalesce(new.email, ''),
     coalesce(new.raw_user_meta_data ->> 'full_name', ''),
     coalesce(new.raw_user_meta_data ->> 'phone', ''),
+    coalesce(new.raw_user_meta_data ->> 'location', ''),
     case
       when (new.raw_user_meta_data ->> 'role') in ('seeker', 'recruiter')
         then (new.raw_user_meta_data ->> 'role')
       else 'seeker'
     end,
+    coalesce(new.raw_user_meta_data ->> 'work_status', 'Fresher'),
+    coalesce(new.raw_user_meta_data ->> 'target_role', ''),
+    coalesce(new.raw_user_meta_data ->> 'highest_education', ''),
+    coalesce(nullif(new.raw_user_meta_data ->> 'experience_years', '')::integer, 0),
     coalesce(new.raw_user_meta_data ->> 'company_name', ''),
+    coalesce(new.raw_user_meta_data ->> 'recruiter_designation', ''),
+    coalesce(new.raw_user_meta_data ->> 'company_size', ''),
+    coalesce(new.raw_user_meta_data ->> 'company_industry', ''),
+    coalesce(new.raw_user_meta_data ->> 'company_website', ''),
     (new.email_confirmed_at is not null),
     new.email_confirmed_at
   )
@@ -187,7 +217,16 @@ begin
     email = excluded.email,
     full_name = case when excluded.full_name <> '' then excluded.full_name else public.profiles.full_name end,
     phone = case when excluded.phone <> '' then excluded.phone else public.profiles.phone end,
+    location = case when excluded.location <> '' then excluded.location else public.profiles.location end,
+    work_status = case when excluded.work_status <> '' then excluded.work_status else public.profiles.work_status end,
+    target_role = case when excluded.target_role <> '' then excluded.target_role else public.profiles.target_role end,
+    highest_education = case when excluded.highest_education <> '' then excluded.highest_education else public.profiles.highest_education end,
+    experience_years = case when excluded.experience_years > 0 then excluded.experience_years else public.profiles.experience_years end,
     company_name = case when excluded.company_name <> '' then excluded.company_name else public.profiles.company_name end,
+    recruiter_designation = case when excluded.recruiter_designation <> '' then excluded.recruiter_designation else public.profiles.recruiter_designation end,
+    company_size = case when excluded.company_size <> '' then excluded.company_size else public.profiles.company_size end,
+    company_industry = case when excluded.company_industry <> '' then excluded.company_industry else public.profiles.company_industry end,
+    company_website = case when excluded.company_website <> '' then excluded.company_website else public.profiles.company_website end,
     email_verified = (public.profiles.email_verified or excluded.email_verified),
     email_verified_at = coalesce(public.profiles.email_verified_at, excluded.email_verified_at);
   return new;
@@ -298,6 +337,7 @@ create policy "Public profiles are viewable by authenticated users"
   to authenticated
   using (
     id = auth.uid()
+    or role = 'recruiter'
     or public.is_recruiter()
   );
 
@@ -333,6 +373,19 @@ create policy "Recruiters can create jobs"
   with check (
     auth.uid() = recruiter_id
     and public.is_recruiter()
+    and exists (
+      select 1 from public.profiles p
+      where p.id = auth.uid()
+        and coalesce(trim(p.full_name), '') <> ''
+        and coalesce(trim(p.company_name), '') <> ''
+        and coalesce(trim(p.recruiter_designation), '') <> ''
+        and coalesce(trim(p.company_size), '') <> ''
+        and coalesce(trim(p.company_industry), '') <> ''
+        and coalesce(trim(p.company_website), '') <> ''
+        and coalesce(trim(p.phone), '') <> ''
+        and coalesce(trim(p.location), '') <> ''
+        and coalesce(trim(p.bio), '') <> ''
+    )
   );
 
 drop policy if exists "Recruiters can update own jobs" on public.jobs;

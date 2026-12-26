@@ -95,7 +95,21 @@ export default function RecruiterCandidatesPage() {
     applicationId: string,
     status: ApplicationStatus
   ) => {
-    if (!configured) return;
+    if (!configured) {
+      setApplications((prev) => {
+        const next = prev.map((a) =>
+          a.id === applicationId ? { ...a, status } : a
+        );
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "jobrole_local_applications",
+            JSON.stringify(next)
+          );
+        }
+        return next;
+      });
+      return;
+    }
     const supabase = createClient();
     const { error } = await supabase
       .from("applications")

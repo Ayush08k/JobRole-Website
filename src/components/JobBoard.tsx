@@ -598,12 +598,6 @@ export function JobBoard({
                 </button>
               )}
             </div>
-
-            <div className="text-xs font-semibold text-slate-500">
-              <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-[#2557a7]">
-                {configured ? "LIVE SUPABASE DB" : "LOCAL PREVIEW"}
-              </span>
-            </div>
           </div>
         </div>
         <LiquidWaveDivider fill="#f5f7fa" />
