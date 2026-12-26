@@ -243,6 +243,11 @@ function SeekerDashboardInner() {
       let resumeFilename = profile?.resume_filename || "";
 
       if (resumeFile) {
+        if (resumeFile.size > 1024 * 1024) {
+          setSaveErr("Resume file is too large. Maximum allowed size is 1 MB.");
+          setSaving(false);
+          return;
+        }
         const ext = resumeFile.name.split(".").pop() || "pdf";
         const path = `${user.id}/${Date.now()}-resume.${ext}`;
         const { error: uploadErr } = await supabase.storage
@@ -531,6 +536,7 @@ function SeekerDashboardInner() {
       ) : (
         <form
           onSubmit={handleSaveProfile}
+          noValidate
           className="max-w-2xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6"
         >
           {saveMsg && (
@@ -901,24 +907,40 @@ function SeekerDashboardInner() {
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              Default Resume (PDF / DOCX)
+              Default Resume (PDF, Image, or DOCX — Max 1 MB){" "}
+              <span className="text-rose-600">*</span>
             </label>
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
                 <Upload className="h-4 w-4" />
-                {resumeFile ? resumeFile.name : "Upload Resume"}
+                {resumeFile ? resumeFile.name : "Upload Resume (max 1 MB)"}
                 <input
                   type="file"
-                  accept=".pdf,.doc,.docx"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"
                   className="hidden"
-                  onChange={(e) => setResumeFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    if (file && file.size > 1024 * 1024) {
+                      setSaveErr(
+                        `"${file.name}" is ${(
+                          file.size /
+                          (1024 * 1024)
+                        ).toFixed(2)} MB. Maximum allowed size is 1 MB.`
+                      );
+                      setResumeFile(null);
+                      e.target.value = "";
+                      return;
+                    }
+                    setSaveErr("");
+                    setResumeFile(file);
+                  }}
                 />
               </label>
               {profile?.resume_url && (
                 <a
                   href={profile.resume_url}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-sm font-semibold text-[#2557a7] hover:underline"
                 >
                   <FileText className="h-4 w-4" />
@@ -926,11 +948,15 @@ function SeekerDashboardInner() {
                 </a>
               )}
             </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Allowed: PDF, PNG, JPG, WEBP, DOC, DOCX • Max size: 1 MB. Required
+              when applying to a job (you can save other sections first).
+            </p>
           </div>
 
           <button
             type="submit"
-            disabled={saving || !configured}
+            disabled={saving}
             className="inline-flex items-center gap-2 rounded-lg bg-[#2557a7] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#164081] disabled:opacity-60"
           >
             {saving ? (

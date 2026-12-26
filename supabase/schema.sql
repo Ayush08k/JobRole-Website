@@ -458,10 +458,32 @@ create policy "Seekers can manage own saved jobs"
   using (seeker_id = auth.uid() and public.is_seeker())
   with check (seeker_id = auth.uid() and public.is_seeker());
 
--- 10. STORAGE BUCKET for resumes
-insert into storage.buckets (id, name, public)
-values ('resumes', 'resumes', true)
-on conflict (id) do nothing;
+-- 11. STORAGE BUCKET for resumes (PDF, Images, DOC/DOCX — max 1 MB)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'resumes',
+  'resumes',
+  true,
+  1048576,
+  array[
+    'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ]
+)
+on conflict (id) do update set
+  file_size_limit = 1048576,
+  allowed_mime_types = array[
+    'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ];
 
 drop policy if exists "Authenticated users can upload their resume" on storage.objects;
 create policy "Authenticated users can upload their resume"

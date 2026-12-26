@@ -341,10 +341,51 @@ export function Navbar() {
           {mobileOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>
+    </header>
 
-      {/* Mobile drawer with expandable State dropdowns for Jobs, Internship, Walk-in */}
-      {mobileOpen && (
-        <div className="mx-auto mt-2 max-h-[80vh] max-w-7xl overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-4 shadow-xl backdrop-blur-xl md:hidden">
+      {/* Mobile slide-over overlay drawer (outside <header> so transform doesn't clip fixed positioning) */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <>
+            <motion.div
+              key="mobile-drawer-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm md:hidden"
+            />
+            <motion.aside
+              key="mobile-drawer-panel"
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 32 }}
+              className="fixed inset-y-0 right-0 z-50 flex w-[82vw] max-w-xs flex-col bg-white shadow-2xl md:hidden"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
+                <Link
+                  href={isRecruiter ? "/recruiter/dashboard" : "/"}
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex items-center"
+                >
+                  <img
+                    src="/jobrole-logo-horizontal.png"
+                    alt={`${SITE_NAME} Logo`}
+                    className="h-6 w-auto object-contain"
+                  />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                  aria-label="Close menu"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="pane-scroll flex-1 overflow-y-auto px-4 py-4">
           <div className="flex flex-col gap-1.5">
             {isRecruiter ? (
               <>
@@ -443,22 +484,52 @@ export function Navbar() {
               </>
             ) : (
               <>
+                <div className="my-2 h-px bg-slate-100" />
+                <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2557a7] text-xs font-bold text-white">
+                    {(profile?.full_name || user.email || "U")[0].toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">
+                      {profile?.full_name || "Account"}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
                 <Link
-                  href={
-                    isRecruiter ? "/recruiter/dashboard" : "/seeker/dashboard"
-                  }
+                  href="/seeker/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="rounded-lg px-3 py-2 text-sm font-semibold text-[#2557a7] hover:bg-blue-50"
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
                 >
-                  {isRecruiter ? "Recruiter Dashboard" : "Seeker Dashboard"}
+                  <LayoutDashboard className="h-4 w-4 text-slate-500" />
+                  My Applications
+                </Link>
+                <Link
+                  href="/seeker/dashboard?tab=saved"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                >
+                  <Bookmark className="h-4 w-4 text-slate-500" />
+                  Saved Jobs
+                </Link>
+                <Link
+                  href="/seeker/dashboard?tab=profile"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                >
+                  <User className="h-4 w-4 text-slate-500" />
+                  Profile &amp; Resume
                 </Link>
                 <button
                   onClick={() => {
                     setMobileOpen(false);
                     setConfirmSignOutOpen(true);
                   }}
-                  className="rounded-lg px-3 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
                 >
+                  <LogOut className="h-4 w-4" />
                   Sign Out
                 </button>
               </>
@@ -466,9 +537,11 @@ export function Navbar() {
               </>
             )}
           </div>
-        </div>
-      )}
-    </header>
+              </div>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
 
     {/* Sign Out Confirmation Popup with smooth in/out transition */}
     <AnimatePresence>
