@@ -189,7 +189,7 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
               {roleLabel ? `${roleLabel} ` : ""}Password Reset
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Free 6-digit Email OTP verification for {SITE_NAME}
+              Verify with a 6-digit email OTP to reset your {SITE_NAME} password
             </p>
           </div>
 
@@ -262,10 +262,6 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 Send 6-Digit Email OTP
               </button>
-              <p className="text-center text-xs text-slate-500">
-                Supabase Dashboard → Auth → Email Templates → Reset Password:
-                include <code className="rounded bg-slate-100 px-1">{"{{ .Token }}"}</code> to send the 6-digit OTP code.
-              </p>
             </form>
           )}
 

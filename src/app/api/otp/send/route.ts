@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Brevo is not configured yet. Add BREVO_API_KEY and BREVO_SENDER_EMAIL to .env.local.",
+            "Email verification service is temporarily unavailable. Please try again later.",
         },
         { status: 500 }
       );
@@ -154,17 +154,10 @@ export async function POST(request: NextRequest) {
 
     if (!brevoRes.ok) {
       const errBody = await brevoRes.text();
-      console.error("Brevo API error:", brevoRes.status, errBody);
-      let detail = "";
-      try {
-        const parsed = JSON.parse(errBody);
-        detail = parsed?.message ? ` (${parsed.message})` : "";
-      } catch {
-        detail = "";
-      }
+      console.error("Email API error:", brevoRes.status, errBody);
       return NextResponse.json(
         {
-          error: `Brevo failed to send OTP${detail}. Check your API key and verified sender email.`,
+          error: `Could not send verification email right now. Please try again shortly.`,
         },
         { status: 502 }
       );

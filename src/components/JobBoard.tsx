@@ -685,30 +685,34 @@ export function JobBoard({
 
         {loadingJobs ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+            <div className="mx-auto mb-3 relative h-8 w-8">
+              <span className="absolute inset-0 rounded-full border-[3px] border-blue-100" />
+              <span className="absolute inset-0 animate-spin rounded-full border-[3px] border-transparent border-t-[#2557a7] border-r-[#dc2626]" />
+            </div>
             <p className="text-sm font-semibold text-slate-600">
-              Loading live jobs from Supabase database...
+              Loading openings...
             </p>
           </div>
         ) : fetchError ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
             <h2 className="text-base font-bold text-rose-800">
-              Could not load jobs from Supabase
+              Could not load openings
             </h2>
-            <p className="mt-1 text-sm text-rose-700">{fetchError}</p>
+            <p className="mt-1 text-sm text-rose-700">
+              Please refresh the page and try again.
+            </p>
           </div>
         ) : filteredJobs.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
             <Briefcase className="mx-auto h-10 w-10 text-slate-300" />
             <h2 className="mt-3 text-lg font-bold text-slate-900">
               {jobs.length === 0
-                ? "No jobs in database yet"
+                ? "No openings available right now"
                 : "No matching jobs found"}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {jobs.length === 0
-                ? configured
-                  ? "Sign in as a Recruiter to post the first job, or run supabase/seed.sql in your Supabase SQL Editor."
-                  : "Connect your Supabase project in .env.local to fetch and display live jobs from the database."
+                ? "New jobs are posted regularly. Check back soon!"
                 : "Try adjusting your search keywords, Job ID, location, or filters."}
             </p>
             {jobs.length === 0 ? (

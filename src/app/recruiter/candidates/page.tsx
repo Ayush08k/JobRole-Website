@@ -202,9 +202,7 @@ export default function RecruiterCandidatesPage() {
             No candidates found
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {configured
-              ? "Incoming applicants across all your job postings will appear here."
-              : "Connect Supabase in .env.local to view live applicants and download resumes."}
+            Incoming applicants across all your job postings will appear here.
           </p>
         </div>
       ) : (

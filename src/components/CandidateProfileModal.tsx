@@ -354,7 +354,7 @@ export function CandidateProfileModal({
                     </p>
                     <p className="text-xs text-slate-500">
                       {resumeUrl
-                        ? "Stored securely in Supabase Storage"
+                        ? "Attached candidate resume"
                         : "Candidate has not attached a resume file"}
                     </p>
                   </div>
