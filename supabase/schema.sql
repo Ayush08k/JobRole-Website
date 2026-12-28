@@ -765,3 +765,34 @@ create policy "Seekers can manage own job alerts"
   to authenticated
   using (seeker_id = auth.uid() and public.is_seeker())
   with check (seeker_id = auth.uid() and public.is_seeker());
+
+-- 17. FEEDBACKS table (stores user/recruiter problem reports & feedback from the Feedback popup)
+create table if not exists public.feedbacks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles (id) on delete set null,
+  user_name text not null default '',
+  user_email text not null default '',
+  user_role text not null default 'Guest',
+  page_url text not null default '',
+  problem text not null,
+  image_filename text not null default '',
+  emailed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_feedbacks_created
+  on public.feedbacks (created_at desc);
+
+alter table public.feedbacks enable row level security;
+
+drop policy if exists "Anyone can submit feedback" on public.feedbacks;
+create policy "Anyone can submit feedback"
+  on public.feedbacks for insert
+  to anon, authenticated
+  with check (true);
+
+drop policy if exists "Only admins can read feedback" on public.feedbacks;
+create policy "Only admins can read feedback"
+  on public.feedbacks for select
+  to authenticated
+  using (public.is_admin());

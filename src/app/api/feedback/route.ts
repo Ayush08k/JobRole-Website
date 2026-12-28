@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAdminSupabase } from "@/lib/admin-supabase";
 import { isSupabaseConfigured, SITE_NAME } from "@/lib/config";
 import { sendTransactionalEmail } from "@/lib/mailer";
 
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let userId: string | null = null;
     // Prefer authenticated user details when available
     if (isSupabaseConfigured()) {
       try {
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest) {
           data: { user },
         } = await supabase.auth.getUser();
         if (user) {
+          userId = user.id;
           userEmail = user.email || userEmail;
           const { data: prof } = await supabase
             .from("profiles")
@@ -104,13 +107,6 @@ export async function POST(request: NextRequest) {
     const toEmail =
       process.env.FEEDBACK_TO_EMAIL || process.env.BREVO_SENDER_EMAIL;
 
-    if (!toEmail) {
-      return NextResponse.json(
-        { error: "Unable to deliver feedback right now. Please try again later." },
-        { status: 500 }
-      );
-    }
-
     const roleLabel =
       userRole === "recruiter"
         ? "Recruiter"
@@ -136,16 +132,42 @@ export async function POST(request: NextRequest) {
       </div>
     `;
 
-    const mailRes = await sendTransactionalEmail({
-      toEmail,
-      toName: SITE_NAME,
-      subject: "Feedback",
-      htmlContent,
-      replyToEmail: userEmail || undefined,
-      attachments: attachments.length > 0 ? attachments : undefined,
-    });
+    // 1. Send email with exact subject "Feedback" (plus optional screenshot attachment)
+    let emailed = false;
+    if (toEmail) {
+      const mailRes = await sendTransactionalEmail({
+        toEmail,
+        toName: SITE_NAME,
+        subject: "Feedback",
+        htmlContent,
+        replyToEmail: userEmail || undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
+      });
+      emailed = mailRes.ok;
+    }
 
-    if (!mailRes.ok) {
+    // 2. Persist feedback record in public.feedbacks (non-blocking if DB hasn't been updated yet)
+    let saved = false;
+    if (isSupabaseConfigured()) {
+      try {
+        const db = getAdminSupabase() || (await createClient());
+        const { error: dbErr } = await db.from("feedbacks").insert({
+          user_id: userId,
+          user_name: userName,
+          user_email: userEmail,
+          user_role: roleLabel,
+          page_url: pageUrl,
+          problem,
+          image_filename: attachedFilename,
+          emailed,
+        });
+        if (!dbErr) saved = true;
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+
+    if (!emailed && !saved) {
       return NextResponse.json(
         { error: "Unable to send feedback right now. Please try again later." },
         { status: 500 }
@@ -154,6 +176,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      emailed,
+      saved,
       message: "Thank you! Your feedback has been sent successfully.",
     });
   } catch (err) {

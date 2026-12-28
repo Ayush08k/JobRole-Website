@@ -35,7 +35,7 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const [profilesRes, jobsRes, appsRes, msgsRes] = await Promise.all([
+  const [profilesRes, jobsRes, appsRes, msgsRes, feedbacksRes] = await Promise.all([
     admin
       .from("profiles")
       .select(
@@ -54,12 +54,18 @@ export async function GET() {
       .select("*")
       .order("created_at", { ascending: false })
       .limit(100),
+    admin
+      .from("feedbacks")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
 
   const profiles = profilesRes.data || [];
   const jobs = jobsRes.data || [];
   const apps = appsRes.data || [];
   const messages = msgsRes.data || [];
+  const feedbacks = feedbacksRes.data || [];
 
   const recruiters = profiles.filter((p) => p.role === "recruiter");
   const seekersCount = profiles.filter((p) => p.role === "seeker").length;
@@ -94,5 +100,6 @@ export async function GET() {
     recruiters,
     jobs,
     messages,
+    feedbacks,
   });
 }

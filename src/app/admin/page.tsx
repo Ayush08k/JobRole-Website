@@ -9,6 +9,7 @@ import {
   Building2,
   Loader2,
   Mail,
+  MessageSquarePlus,
   ShieldAlert,
   Star,
   Trash2,
@@ -55,13 +56,24 @@ interface AdminOverview {
     message: string;
     created_at: string;
   }[];
+  feedbacks?: {
+    id: string;
+    user_name: string;
+    user_email: string;
+    user_role: string;
+    page_url: string;
+    problem: string;
+    image_filename: string;
+    emailed: boolean;
+    created_at: string;
+  }[];
 }
 
 export default function AdminPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
-  const [tab, setTab] = useState<"analytics" | "recruiters" | "jobs" | "messages">(
-    "analytics"
-  );
+  const [tab, setTab] = useState<
+    "analytics" | "recruiters" | "jobs" | "messages" | "feedbacks"
+  >("analytics");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -171,6 +183,11 @@ export default function AdminPage() {
             key: "messages",
             label: `Messages (${data.messages.length})`,
             icon: Mail,
+          },
+          {
+            key: "feedbacks",
+            label: `Feedback (${data.feedbacks?.length || 0})`,
+            icon: MessageSquarePlus,
           },
         ].map(({ key, label, icon: Icon }) => (
           <button
@@ -390,6 +407,52 @@ export default function AdminPage() {
                 </p>
                 <p className="mt-2 whitespace-pre-line text-sm text-slate-700">
                   {m.message}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+      {tab === "feedbacks" && (
+        <div className="space-y-3">
+          {!data.feedbacks || data.feedbacks.length === 0 ? (
+            <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              No feedback submitted yet.
+            </p>
+          ) : (
+            data.feedbacks.map((f) => (
+              <div
+                key={f.id}
+                className="rounded-2xl border border-slate-200 bg-white p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-bold text-slate-900">
+                      {f.user_name || "Anonymous"}
+                    </p>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#2557a7]">
+                      {f.user_role || "Guest"}
+                    </span>
+                    {f.image_filename && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                        Attachment: {f.image_filename}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs text-slate-400">
+                    {new Date(f.created_at).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                {f.user_email && (
+                  <p className="text-xs text-[#2557a7]">{f.user_email}</p>
+                )}
+                {f.page_url && (
+                  <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                    {f.page_url}
+                  </p>
+                )}
+                <p className="mt-2 whitespace-pre-line text-sm text-slate-700">
+                  {f.problem}
                 </p>
               </div>
             ))
