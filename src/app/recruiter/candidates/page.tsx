@@ -119,6 +119,13 @@ export default function RecruiterCandidatesPage() {
       setApplications((prev) =>
         prev.map((a) => (a.id === applicationId ? { ...a, status } : a))
       );
+      if (status !== "applied") {
+        fetch("/api/applications/status-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ applicationId, status }),
+        }).catch(() => {});
+      }
     }
   };
 

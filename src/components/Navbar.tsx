@@ -10,11 +10,13 @@ import {
   LogOut,
   MapPin,
   Menu,
+  MessageSquarePlus,
   User,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "./AuthProvider";
+import { FeedbackModal } from "./FeedbackModal";
 import { INDIAN_STATES, SITE_NAME } from "@/lib/config";
 
 const AUTH_ROUTES = [
@@ -43,6 +45,7 @@ export function Navbar() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -317,6 +320,17 @@ export function Navbar() {
                       </>
                     )}
                     <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setFeedbackOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                    >
+                      <MessageSquarePlus className="h-4 w-4 text-slate-500" />
+                      Feedback
+                    </button>
+                    <button
                       onClick={() => {
                         setMenuOpen(false);
                         setConfirmSignOutOpen(true);
@@ -407,6 +421,17 @@ export function Navbar() {
                 ))}
                 <div className="my-2 h-px bg-slate-100" />
                 <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setFeedbackOpen(true);
+                  }}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                >
+                  <MessageSquarePlus className="h-4 w-4 text-slate-500" />
+                  Feedback
+                </button>
+                <button
                   onClick={() => {
                     setMobileOpen(false);
                     setConfirmSignOutOpen(true);
@@ -474,6 +499,17 @@ export function Navbar() {
             {!user ? (
               <>
                 <div className="my-2 h-px bg-slate-100" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setFeedbackOpen(true);
+                  }}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                >
+                  <MessageSquarePlus className="h-4 w-4 text-slate-500" />
+                  Feedback
+                </button>
                 <Link
                   href="/login"
                   onClick={() => setMobileOpen(false)}
@@ -522,6 +558,17 @@ export function Navbar() {
                   <User className="h-4 w-4 text-slate-500" />
                   Profile &amp; Resume
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setFeedbackOpen(true);
+                  }}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                >
+                  <MessageSquarePlus className="h-4 w-4 text-slate-500" />
+                  Feedback
+                </button>
                 <button
                   onClick={() => {
                     setMobileOpen(false);
@@ -597,6 +644,8 @@ export function Navbar() {
         </motion.div>
       )}
     </AnimatePresence>
+
+    <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </>
   );
 }

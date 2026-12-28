@@ -7,6 +7,7 @@ import {
   Award,
   Bookmark,
   Briefcase,
+  CalendarClock,
   CheckCircle2,
   ExternalLink,
   FileText,
@@ -20,6 +21,9 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
+import { ProfileProgress } from "@/components/ProfileProgress";
+import { DeleteAccountSection } from "@/components/DeleteAccountSection";
+import { JobAlertCard } from "@/components/JobAlertCard";
 import {
   JOB_FIELDS,
   STATUS_STYLES,
@@ -200,7 +204,9 @@ function SeekerDashboardInner() {
     Promise.all([
       supabase
         .from("applications")
-        .select("*, job:jobs(*)")
+        .select(
+          "id, job_id, seeker_id, resume_url, resume_filename, cover_letter, screening_answers, expected_salary, notice_period, status, interview_at, interview_mode, interview_link, created_at, updated_at, job:jobs(*)"
+        )
         .eq("seeker_id", user.id)
         .order("created_at", { ascending: false }),
       supabase
@@ -357,6 +363,22 @@ function SeekerDashboardInner() {
         <ConfigBanner compact />
       </div>
 
+      <ProfileProgress
+        title="Profile Completion"
+        items={[
+          { label: "Full Name", done: Boolean(profile?.full_name?.trim()) },
+          { label: "Phone Number", done: Boolean(profile?.phone?.trim()) },
+          { label: "Location", done: Boolean(profile?.location?.trim()) },
+          { label: "Headline", done: Boolean(profile?.headline?.trim()) },
+          { label: "About / Bio", done: Boolean(profile?.bio?.trim()) },
+          { label: "Key Skills", done: Boolean(profile?.skills?.length) },
+          { label: "Interested Fields", done: Boolean(profile?.interested_fields?.length) },
+          { label: "Resume Upload", done: Boolean(profile?.resume_url?.trim()) },
+        ]}
+        actionLabel="Complete Profile"
+        onAction={() => setTab("profile")}
+      />
+
       {/* Stats */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -459,6 +481,23 @@ function SeekerDashboardInner() {
                       Applied {formatRelativeDate(app.created_at)}
                       {app.notice_period ? ` • Notice: ${app.notice_period}` : ""}
                     </p>
+                    {app.status === "interview" && app.interview_at && (
+                      <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-medium text-purple-900">
+                        <CalendarClock className="h-3.5 w-3.5 text-purple-700" />
+                        <span>
+                          {new Date(app.interview_at).toLocaleString("en-IN", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </span>
+                        {app.interview_mode && <span>• {app.interview_mode}</span>}
+                        {app.interview_link && (
+                          <span className="max-w-[220px] truncate underline">
+                            {app.interview_link}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-3">
                     <span
@@ -967,6 +1006,12 @@ function SeekerDashboardInner() {
             Save Profile
           </button>
         </form>
+      )}
+      {!loading && tab === "profile" && (
+        <div className="max-w-3xl">
+          <JobAlertCard />
+          <DeleteAccountSection />
+        </div>
       )}
     </div>
   );

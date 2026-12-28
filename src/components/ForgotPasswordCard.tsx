@@ -11,9 +11,6 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/components/AuthProvider";
-import { ConfigBanner } from "@/components/ConfigBanner";
 import { LiquidBlobBackdrop, LiquidReveal } from "@/components/LiquidMotion";
 import { SITE_NAME } from "@/lib/config";
 import type { UserRole } from "@/lib/types";
@@ -21,7 +18,6 @@ import type { UserRole } from "@/lib/types";
 type Step = "email" | "otp" | "password" | "done";
 
 export function ForgotPasswordCard({ role }: { role?: UserRole }) {
-  const { configured } = useAuth();
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
@@ -42,9 +38,9 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
 
   const isRecruiter = role === "recruiter";
   const backHref = isRecruiter
-    ? "/recruiter/login"
+    ? "/login?mode=login&role=recruiter"
     : role === "seeker"
-    ? "/seeker/login"
+    ? "/login?mode=login&role=seeker"
     : "/login";
   const roleLabel = isRecruiter
     ? "Recruiter / Job Poster"
@@ -52,31 +48,41 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
     ? "Job Seeker"
     : "";
 
+  // Step 1: Send 6-digit OTP via Brevo backend (/api/otp/send) with 1-min server cooldown
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setInfo("");
 
-    if (!configured) {
-      setError(
-        "Supabase is not configured yet. Add your project keys to .env.local to send Email OTPs."
-      );
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setError("Please enter a valid registered email address.");
       return;
     }
 
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email.trim()
-      );
-      if (resetError) {
-        setError(resetError.message);
+      const res = await fetch("/api/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          purpose: "reset_password",
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (typeof data.retryAfterSeconds === "number") {
+          setCooldown(data.retryAfterSeconds);
+        }
+        setError(data.error || "Could not send OTP right now. Please try again.");
       } else {
         setInfo(
-          `A 6-digit OTP code has been sent to ${email.trim()}. Check your inbox (and spam folder).`
+          data.message ||
+            `A 6-digit OTP code has been sent to ${trimmedEmail}. Check your inbox (and spam folder).`
         );
-        setCooldown(60); // 1-minute cooldown before requesting another OTP
+        setCooldown(60);
         setStep("otp");
       }
     } catch {
@@ -86,6 +92,7 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
     }
   };
 
+  // Step 2: Verify the 6-digit OTP via backend (/api/otp/verify)
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -98,14 +105,19 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
 
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: otp.trim(),
-        type: "recovery",
+      const res = await fetch("/api/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: otp.trim(),
+          purpose: "reset_password",
+        }),
       });
-      if (verifyError) {
-        setError(verifyError.message);
+      const data = await res.json();
+
+      if (!res.ok || !data.verified) {
+        setError(data.error || "Invalid or expired OTP. Please try again.");
       } else {
         setInfo("OTP verified! Now set a strong new password.");
         setStep("password");
@@ -117,6 +129,7 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
     }
   };
 
+  // Step 3: Set New Password via secure server route (/api/auth/reset-password)
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -132,12 +145,21 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
 
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: newPassword,
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: otp.trim(),
+          newPassword,
+        }),
       });
-      if (updateError) {
-        setError(updateError.message);
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(
+          data.error || "Could not update your password. Please try again."
+        );
       } else {
         setStep("done");
       }
@@ -169,10 +191,6 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
           <ArrowLeft className="h-4 w-4" />
           Back to {roleLabel ? `${roleLabel} Login` : "Login"}
         </Link>
-
-        <div className="mb-4">
-          <ConfigBanner compact />
-        </div>
 
         <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-6 shadow-xl shadow-slate-200/50 backdrop-blur-xs sm:p-8">
           <div className="mb-6 text-center">
@@ -256,11 +274,13 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
               </div>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || cooldown > 0}
                 className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-white disabled:opacity-60 ${btnBg}`}
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                Send 6-Digit Email OTP
+                {cooldown > 0
+                  ? `Please wait ${cooldown}s`
+                  : "Send 6-Digit Email OTP"}
               </button>
             </form>
           )}

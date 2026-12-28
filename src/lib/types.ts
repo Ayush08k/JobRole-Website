@@ -60,6 +60,8 @@ export interface Profile {
   company_industry?: string;
   resume_url?: string;
   resume_filename?: string;
+  is_admin?: boolean;
+  is_verified_recruiter?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -91,7 +93,13 @@ export interface Job {
   requirements?: string[];
   openings: number;
   screening_questions?: string[];
+  walkin_date?: string | null;
+  walkin_time?: string | null;
+  walkin_venue?: string | null;
+  walkin_map_url?: string | null;
+  expires_at?: string | null;
   is_featured?: boolean;
+  is_verified_recruiter?: boolean;
   status: "open" | "closed";
   created_at: string;
   updated_at?: string;
@@ -111,10 +119,25 @@ export interface Application {
   expected_salary?: number | null;
   notice_period?: string;
   status: ApplicationStatus;
+  interview_at?: string | null;
+  interview_mode?: string | null;
+  interview_link?: string | null;
+  recruiter_notes?: string | null;
   created_at: string;
   updated_at?: string;
   job?: Job;
   seeker?: Profile;
+}
+
+export interface JobAlert {
+  id: string;
+  seeker_id?: string | null;
+  email: string;
+  field: string;
+  state: string;
+  active: boolean;
+  last_sent_at?: string | null;
+  created_at: string;
 }
 
 export interface SavedJob {

@@ -19,6 +19,12 @@ export function Footer() {
           <Link href="/companies">Companies hiring</Link>
           <Link href="/resources">Career advice</Link>
         </nav>
+        <nav aria-label="Company and legal" className="flex flex-wrap justify-center gap-4 text-xs font-medium text-slate-500">
+          <Link href="/about" className="hover:text-slate-900">About</Link>
+          <Link href="/contact" className="hover:text-slate-900">Contact</Link>
+          <Link href="/privacy-policy" className="hover:text-slate-900">Privacy Policy</Link>
+          <Link href="/terms" className="hover:text-slate-900">Terms</Link>
+        </nav>
         <p className="max-w-md text-xs text-slate-500">
           Find your next opportunity or hire top talent faster. Powered by{" "}
           <span className="font-semibold text-slate-700">{PARENT_DOMAIN}</span>.

@@ -34,6 +34,11 @@ export default function NewJobPage() {
   const [description, setDescription] = useState("");
   const [responsibilitiesText, setResponsibilitiesText] = useState("");
   const [requirementsText, setRequirementsText] = useState("");
+  const [walkinDate, setWalkinDate] = useState("");
+  const [walkinTime, setWalkinTime] = useState("");
+  const [walkinVenue, setWalkinVenue] = useState("");
+  const [walkinMapUrl, setWalkinMapUrl] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
   const [screeningQuestions, setScreeningQuestions] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -83,6 +88,19 @@ export default function NewJobPage() {
       return;
     }
 
+    if (jobType === "Walk-in") {
+      if (!walkinDate || !walkinTime.trim() || !walkinVenue.trim()) {
+        setError(
+          "Please fill Walk-in Date, Time Slot, and Venue Address for a Walk-in Drive."
+        );
+        return;
+      }
+    }
+
+    const expiresAtIso = expiresAt
+      ? new Date(`${expiresAt}T23:59:59+05:30`).toISOString()
+      : null;
+
     if (!configured) {
       const cleanedQuestions = screeningQuestions
         .map((q) => q.trim())
@@ -131,6 +149,11 @@ export default function NewJobPage() {
           .map((s) => s.trim())
           .filter(Boolean),
         screening_questions: cleanedQuestions,
+        walkin_date: jobType === "Walk-in" ? walkinDate || null : null,
+        walkin_time: jobType === "Walk-in" ? walkinTime.trim() : "",
+        walkin_venue: jobType === "Walk-in" ? walkinVenue.trim() : "",
+        walkin_map_url: jobType === "Walk-in" ? walkinMapUrl.trim() : "",
+        expires_at: expiresAtIso,
         status: "open",
         created_at: new Date().toISOString(),
       };
@@ -191,6 +214,11 @@ export default function NewJobPage() {
             .map((q) => q.trim())
             .filter(Boolean)
             .slice(0, MAX_QUESTIONS),
+          walkin_date: jobType === "Walk-in" ? walkinDate || null : null,
+          walkin_time: jobType === "Walk-in" ? walkinTime.trim() : "",
+          walkin_venue: jobType === "Walk-in" ? walkinVenue.trim() : "",
+          walkin_map_url: jobType === "Walk-in" ? walkinMapUrl.trim() : "",
+          expires_at: expiresAtIso,
           status: "open",
         })
         .select("id, job_code")
@@ -486,7 +514,85 @@ export default function NewJobPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
               />
             </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                Application Deadline (Optional)
+              </label>
+              <input
+                type="date"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#2557a7]"
+              />
+            </div>
           </div>
+
+          {jobType === "Walk-in" && (
+            <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
+              <div>
+                <h2 className="text-sm font-bold text-amber-950">
+                  Walk-in Drive Details *
+                </h2>
+                <p className="text-xs text-amber-800">
+                  Share the interview date, timing, venue, and map link so
+                  candidates can attend directly.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Walk-in Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={walkinDate}
+                    onChange={(e) => setWalkinDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Time Slot *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={walkinTime}
+                    onChange={(e) => setWalkinTime(e.target.value)}
+                    placeholder="e.g., 10:00 AM - 4:00 PM"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Venue Address *
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={walkinVenue}
+                    onChange={(e) => setWalkinVenue(e.target.value)}
+                    placeholder="Full office address, floor, landmark"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Google Maps Link (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={walkinMapUrl}
+                    onChange={(e) => setWalkinMapUrl(e.target.value)}
+                    placeholder="https://maps.google.com/..."
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">

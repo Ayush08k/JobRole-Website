@@ -52,10 +52,13 @@ export async function GET(request: NextRequest) {
   }
 
   // Safe fallback if RPC hasn't been executed yet: standard Supabase range pagination
+  const nowIso = new Date().toISOString();
   let query = supabase
     .from("jobs")
     .select("*", { count: "exact" })
     .eq("status", "open")
+    .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+    .order("is_featured", { ascending: false })
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
 

@@ -17,11 +17,19 @@ export const getJob = cache(async (id: string): Promise<Job> => {
 export const firstJobs = cache(async (category = "jobs", state = "all-openings"): Promise<Job[]> => {
   if (!isSupabaseConfigured()) return LOCAL_PREVIEW_JOBS;
   const db = await createClient();
-  let query = db.from("jobs").select("*").eq("status", "open");
+  const nowIso = new Date().toISOString();
+  let query = db
+    .from("jobs")
+    .select("*")
+    .eq("status", "open")
+    .or(`expires_at.is.null,expires_at.gt.${nowIso}`);
   if (state === "remote") query = query.eq("work_mode", "Remote");
   else if (state !== "all-openings") query = query.eq("state", state);
   if (category !== "jobs") query = query.eq("job_type", category === "internship" ? "Internship" : "Walk-in");
-  const { data, error } = await query.order("created_at", { ascending: false }).limit(10);
+  const { data, error } = await query
+    .order("is_featured", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(10);
   if (error) throw error;
   return data ?? [];
 });
@@ -35,7 +43,9 @@ export const directory = cache(async (): Promise<Listing[]> => {
   while (true) {
     const { data, error } = await db.from("jobs")
       .select("id,company_name,location,state,work_mode,job_type")
-      .eq("status", "open").order("id").range(rows.length, rows.length + 499);
+      .eq("status", "open")
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+      .order("id").range(rows.length, rows.length + 499);
     if (error) throw error;
     rows.push(...data);
     if (data.length < 500) return rows;

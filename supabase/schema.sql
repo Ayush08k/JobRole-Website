@@ -42,6 +42,8 @@ create table if not exists public.profiles (
   company_industry text default '',
   resume_url text default '',
   resume_filename text default '',
+  is_admin boolean not null default false,
+  is_verified_recruiter boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -71,6 +73,10 @@ alter table public.profiles
   add column if not exists company_size text default '';
 alter table public.profiles
   add column if not exists company_industry text default '';
+alter table public.profiles
+  add column if not exists is_admin boolean not null default false;
+alter table public.profiles
+  add column if not exists is_verified_recruiter boolean not null default false;
 
 -- 3. JOBS table (stores all Recruiter job postings with human-readable job_code)
 create table if not exists public.jobs (
@@ -95,6 +101,11 @@ create table if not exists public.jobs (
   requirements text[] default '{}',
   openings integer not null default 1,
   screening_questions jsonb not null default '[]'::jsonb,
+  walkin_date date,
+  walkin_time text default '',
+  walkin_venue text default '',
+  walkin_map_url text default '',
+  expires_at timestamptz,
   is_featured boolean not null default false,
   status text not null check (status in ('open', 'closed')) default 'open',
   created_at timestamptz not null default now(),
@@ -112,6 +123,18 @@ alter table public.jobs
   add column if not exists field text default '';
 alter table public.jobs
   add column if not exists screening_questions jsonb not null default '[]'::jsonb;
+alter table public.jobs
+  add column if not exists walkin_date date;
+alter table public.jobs
+  add column if not exists walkin_time text default '';
+alter table public.jobs
+  add column if not exists walkin_venue text default '';
+alter table public.jobs
+  add column if not exists walkin_map_url text default '';
+alter table public.jobs
+  add column if not exists expires_at timestamptz;
+alter table public.jobs
+  add column if not exists is_featured boolean not null default false;
 
 -- Enforce maximum of 20 custom screening questions per job at the database level
 alter table public.jobs drop constraint if exists jobs_screening_questions_max_20;
@@ -123,8 +146,9 @@ alter table public.jobs drop constraint if exists jobs_job_type_check;
 alter table public.jobs add constraint jobs_job_type_check
   check (job_type in ('Full-time', 'Part-time', 'Contract', 'Internship', 'Walk-in', 'Freelance'));
 
--- Index for fast category (job_type) + state filtering
+-- Index for fast category (job_type) + state filtering + deadline checks
 create index if not exists idx_jobs_type_state on public.jobs (status, job_type, state);
+create index if not exists idx_jobs_expires_at on public.jobs (expires_at);
 
 update public.jobs
 set job_code = public.generate_job_code()
@@ -158,6 +182,10 @@ create table if not exists public.applications (
   expected_salary integer,
   notice_period text default 'Immediate',
   status text not null check (status in ('applied', 'shortlisted', 'interview', 'rejected', 'hired')) default 'applied',
+  interview_at timestamptz,
+  interview_mode text default '',
+  interview_link text default '',
+  recruiter_notes text default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (job_id, seeker_id)
@@ -167,6 +195,14 @@ alter table public.applications
   add column if not exists resume_filename text default '';
 alter table public.applications
   add column if not exists screening_answers jsonb not null default '[]'::jsonb;
+alter table public.applications
+  add column if not exists interview_at timestamptz;
+alter table public.applications
+  add column if not exists interview_mode text default '';
+alter table public.applications
+  add column if not exists interview_link text default '';
+alter table public.applications
+  add column if not exists recruiter_notes text default '';
 
 -- 5. SAVED JOBS table (stores bookmarked jobs per seeker)
 create table if not exists public.saved_jobs (
@@ -305,7 +341,19 @@ as $$
   );
 $$;
 
--- Prevent any user from changing/escalating their own role after signup
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and is_admin = true
+  );
+$$;
+
+-- Prevent any user from changing/escalating their own role, admin flag, or verified badge
 create or replace function public.prevent_role_change()
 returns trigger
 language plpgsql
@@ -314,6 +362,16 @@ as $$
 begin
   if old.role is distinct from new.role then
     raise exception 'Role cannot be changed after account registration (RBAC enforced).';
+  end if;
+  -- Only service_role (backend admin routes) or an existing admin can change is_admin / is_verified_recruiter
+  if (current_setting('role', true) is distinct from 'service_role')
+     and not coalesce((select is_admin from public.profiles where id = auth.uid()), false) then
+    if old.is_admin is distinct from new.is_admin then
+      new.is_admin := old.is_admin;
+    end if;
+    if old.is_verified_recruiter is distinct from new.is_verified_recruiter then
+      new.is_verified_recruiter := old.is_verified_recruiter;
+    end if;
   end if;
   return new;
 end;
@@ -509,8 +567,8 @@ create policy "Anyone can read resumes from bucket"
   using (bucket_id = 'resumes');
 
 -- 12. SERVER-SIDE PAGINATED JOBS RPC (loads 10 at a time across ALL of India)
--- Prioritizes the seeker's interested_fields first, then continues through all other open jobs
--- until every single listing across India has been served.
+-- Prioritizes the seeker's interested_fields first, hides expired jobs, and puts featured jobs first.
+drop function if exists public.get_paginated_jobs(integer, integer, text[], text, text);
 create or replace function public.get_paginated_jobs(
   p_limit integer default 10,
   p_offset integer default 0,
@@ -539,12 +597,19 @@ returns table (
   responsibilities text[],
   requirements text[],
   openings integer,
+  screening_questions jsonb,
+  walkin_date date,
+  walkin_time text,
+  walkin_venue text,
+  walkin_map_url text,
+  expires_at timestamptz,
   is_featured boolean,
   status text,
   created_at timestamptz,
   updated_at timestamptz,
   total_count bigint,
-  is_interest_match boolean
+  is_interest_match boolean,
+  is_verified_recruiter boolean
 )
 language sql
 stable
@@ -553,6 +618,7 @@ as $$
   with filtered as (
     select
       j.*,
+      coalesce(p.is_verified_recruiter, false) as is_verified_recruiter,
       case
         when coalesce(array_length(p_interests, 1), 0) = 0 then false
         else exists (
@@ -565,7 +631,9 @@ as $$
         )
       end as is_interest_match
     from public.jobs j
+    left join public.profiles p on p.id = j.recruiter_id
     where j.status = 'open'
+      and (j.expires_at is null or j.expires_at > now())
       and (p_job_type is null or p_job_type = '' or j.job_type = p_job_type)
       and (p_state is null or p_state = '' or p_state = 'all-openings' or j.state = p_state)
   )
@@ -590,12 +658,19 @@ as $$
     f.responsibilities,
     f.requirements,
     f.openings,
+    f.screening_questions,
+    f.walkin_date,
+    f.walkin_time,
+    f.walkin_venue,
+    f.walkin_map_url,
+    f.expires_at,
     f.is_featured,
     f.status,
     f.created_at,
     f.updated_at,
     count(*) over () as total_count,
-    f.is_interest_match
+    f.is_interest_match,
+    f.is_verified_recruiter
   from filtered f
   order by f.is_interest_match desc, f.is_featured desc, f.created_at desc
   limit greatest(1, least(coalesce(p_limit, 10), 50))
@@ -623,3 +698,70 @@ create index if not exists idx_email_otps_lookup
 
 alter table public.email_otps enable row level security;
 -- No anon/authenticated policies: only backend server routes (SUPABASE_SERVICE_ROLE_KEY) can read/write OTP hashes.
+
+-- 14. LOGIN ATTEMPTS table (server-side brute-force lockout: 5 failed logins -> 10 min timeout)
+-- Keyed by email and/or client IP so clearing localStorage or cookies CANNOT bypass it.
+create table if not exists public.login_attempts (
+  key text primary key,
+  attempts integer not null default 0,
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_login_attempts_locked_until
+  on public.login_attempts (locked_until);
+
+alter table public.login_attempts enable row level security;
+-- Strictly server-side only (service_role bypasses RLS; zero public/client access).
+
+-- 15. CONTACT MESSAGES table (stores submissions from /contact page)
+create table if not exists public.contact_messages (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  subject text not null default '',
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_contact_messages_created
+  on public.contact_messages (created_at desc);
+
+alter table public.contact_messages enable row level security;
+
+drop policy if exists "Anyone can submit contact messages" on public.contact_messages;
+create policy "Anyone can submit contact messages"
+  on public.contact_messages for insert
+  to anon, authenticated
+  with check (true);
+
+drop policy if exists "Only admins can read contact messages" on public.contact_messages;
+create policy "Only admins can read contact messages"
+  on public.contact_messages for select
+  to authenticated
+  using (public.is_admin());
+
+-- 16. JOB ALERTS table (seekers subscribe by field + state for daily email alerts)
+create table if not exists public.job_alerts (
+  id uuid primary key default gen_random_uuid(),
+  seeker_id uuid references public.profiles (id) on delete cascade,
+  email text not null,
+  field text not null,
+  state text not null default 'all-openings',
+  active boolean not null default true,
+  last_sent_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (email, field, state)
+);
+
+create index if not exists idx_job_alerts_active
+  on public.job_alerts (active, field, state);
+
+alter table public.job_alerts enable row level security;
+
+drop policy if exists "Seekers can manage own job alerts" on public.job_alerts;
+create policy "Seekers can manage own job alerts"
+  on public.job_alerts for all
+  to authenticated
+  using (seeker_id = auth.uid() and public.is_seeker())
+  with check (seeker_id = auth.uid() and public.is_seeker());

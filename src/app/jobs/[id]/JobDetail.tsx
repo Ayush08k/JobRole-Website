@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  BadgeCheck,
   Briefcase,
   Building2,
+  CalendarDays,
   CheckCircle2,
   Clock,
+  ExternalLink,
   IndianRupee,
   MapPin,
   Users,
@@ -16,7 +19,9 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ApplyModal } from "@/components/ApplyModal";
+import { ShareJobButton } from "@/components/ShareJobButton";
 import { formatRelativeDate, formatSalary } from "@/lib/config";
+import { getDeadlineInfo, isSafeHttpUrl } from "@/lib/hiring-helpers";
 import type { Job } from "@/lib/types";
 
 export default function JobDetail({ job }: { job: Job }) {
@@ -25,6 +30,7 @@ export default function JobDetail({ job }: { job: Job }) {
   const { user, configured } = useAuth();
   const [applied, setApplied] = useState(false);
   const [showApply, setShowApply] = useState(false);
+  const deadline = getDeadlineInfo(job.expires_at);
 
   useEffect(() => {
     if (configured && user) {
@@ -71,6 +77,12 @@ export default function JobDetail({ job }: { job: Job }) {
                   <span className="font-semibold text-[#2557a7]">
                     {job.company_name}
                   </span>
+                  {job.is_verified_recruiter && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                      <BadgeCheck className="h-3.5 w-3.5" />
+                      Verified
+                    </span>
+                  )}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
                   <span className="inline-flex items-center gap-1">
@@ -112,23 +124,88 @@ export default function JobDetail({ job }: { job: Job }) {
             )}
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" />
-              Posted {formatRelativeDate(job.created_at)}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Building2 className="h-3.5 w-3.5" />
-              Openings: {job.openings}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Users className="h-3.5 w-3.5" />
-              {job.job_type}
-            </span>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" />
+                Posted {formatRelativeDate(job.created_at)}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Building2 className="h-3.5 w-3.5" />
+                Openings: {job.openings}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Users className="h-3.5 w-3.5" />
+                {job.job_type}
+              </span>
+              {deadline.label && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                    deadline.expired
+                      ? "bg-rose-50 text-rose-700"
+                      : "bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  {deadline.expired
+                    ? `Closed on ${deadline.label}`
+                    : `Apply by ${deadline.label}`}
+                </span>
+              )}
+            </div>
+            <ShareJobButton
+              jobId={job.id}
+              jobTitle={job.title}
+              companyName={job.company_name}
+            />
           </div>
         </div>
 
         <div className="space-y-6 p-6 sm:p-8">
+          {job.job_type === "Walk-in" &&
+            (job.walkin_date || job.walkin_time || job.walkin_venue) && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-amber-950">
+                  <CalendarDays className="h-4 w-4 text-amber-700" />
+                  Walk-in Drive Details
+                </h2>
+                <div className="mt-3 grid gap-2 text-sm text-amber-950 sm:grid-cols-2">
+                  {job.walkin_date && (
+                    <p>
+                      <span className="font-semibold">Date:</span>{" "}
+                      {new Date(job.walkin_date).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                  )}
+                  {job.walkin_time && (
+                    <p>
+                      <span className="font-semibold">Time:</span>{" "}
+                      {job.walkin_time}
+                    </p>
+                  )}
+                  {job.walkin_venue && (
+                    <p className="sm:col-span-2">
+                      <span className="font-semibold">Venue:</span>{" "}
+                      {job.walkin_venue}
+                    </p>
+                  )}
+                </div>
+                {job.walkin_map_url && isSafeHttpUrl(job.walkin_map_url) && (
+                  <a
+                    href={job.walkin_map_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+                  >
+                    Open in Google Maps
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            )}
           {job.skills && job.skills.length > 0 && (
             <div>
               <h2 className="text-sm font-bold text-slate-900">Key Skills</h2>

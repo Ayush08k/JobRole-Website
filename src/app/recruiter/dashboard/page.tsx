@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Pencil,
   PlusCircle,
   Save,
   Trash2,
@@ -19,6 +20,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
+import { ProfileProgress } from "@/components/ProfileProgress";
+import { DeleteAccountSection } from "@/components/DeleteAccountSection";
 import { formatRelativeDate, formatSalary } from "@/lib/config";
 import type { Job } from "@/lib/types";
 
@@ -274,6 +277,23 @@ function RecruiterDashboardInner() {
         <ConfigBanner compact />
       </div>
 
+      <ProfileProgress
+        title="Company Profile Completion"
+        items={[
+          { label: "Recruiter Full Name", done: Boolean(profile?.full_name?.trim()) },
+          { label: "Company Name", done: Boolean(profile?.company_name?.trim()) },
+          { label: "Your Designation", done: Boolean(profile?.recruiter_designation?.trim()) },
+          { label: "Company Size", done: Boolean(profile?.company_size?.trim()) },
+          { label: "Industry", done: Boolean(profile?.company_industry?.trim()) },
+          { label: "Official Website", done: Boolean(profile?.company_website?.trim()) },
+          { label: "Contact Phone", done: Boolean(profile?.phone?.trim()) },
+          { label: "Office Location", done: Boolean(profile?.location?.trim()) },
+          { label: "About Company", done: Boolean(profile?.bio?.trim()) },
+        ]}
+        actionLabel="Complete Company Profile"
+        onAction={() => setTab("company")}
+      />
+
       {/* Stats */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -408,6 +428,14 @@ function RecruiterDashboardInner() {
                       <Users className="h-3.5 w-3.5" />
                       {job.applicantCount} Applicants
                     </Link>
+                    <Link
+                      href={`/recruiter/jobs/${job.id}/edit`}
+                      title="Edit job"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Link>
                     <button
                       onClick={() => handleToggleClick(job)}
                       title={
@@ -441,10 +469,11 @@ function RecruiterDashboardInner() {
           )}
         </div>
       ) : (
-        <form
-          onSubmit={handleSaveCompany}
-          className="max-w-2xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-        >
+        <div className="max-w-2xl">
+          <form
+            onSubmit={handleSaveCompany}
+            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
           {companyMsg && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
               <CheckCircle2 className="h-4 w-4" />
@@ -604,7 +633,9 @@ function RecruiterDashboardInner() {
             )}
             Save Company Profile
           </button>
-        </form>
+          </form>
+          <DeleteAccountSection />
+        </div>
       )}
 
       {/* Animated Confirmation Popup: Reopen Closed Job */}

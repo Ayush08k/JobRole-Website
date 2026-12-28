@@ -1,21 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getAdminSupabase } from "@/lib/admin-supabase";
 import {
   OTP_MAX_ATTEMPTS,
   hashOtp,
   memoryKey,
   memoryOtpStore,
 } from "@/lib/otp-store";
-import { isSupabaseConfigured } from "@/lib/config";
-
-function getAdminSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey || !isSupabaseConfigured()) return null;
-  return createClient(url, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
 
 export async function POST(request: NextRequest) {
   try {

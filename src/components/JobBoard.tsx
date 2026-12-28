@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  BadgeCheck,
   Bookmark,
   Briefcase,
   Building2,
+  CalendarDays,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -23,6 +25,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "./AuthProvider";
 import { ConfigBanner } from "./ConfigBanner";
 import { ApplyModal } from "./ApplyModal";
+import { ShareJobButton } from "./ShareJobButton";
+import { getDeadlineInfo, isSafeHttpUrl } from "@/lib/hiring-helpers";
 import {
   LiquidBlobBackdrop,
   LiquidReveal,
@@ -773,8 +777,14 @@ export function JobBoard({
                         <h2 className="mt-1 text-base font-bold text-slate-900 group-hover:underline">
                           {job.title}
                         </h2>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-slate-700">
                           <span className="font-medium">{job.company_name}</span>
+                          {job.is_verified_recruiter && (
+                            <BadgeCheck
+                              className="h-4 w-4 text-emerald-600"
+                              aria-label="Verified recruiter"
+                            />
+                          )}
                         </div>
                       </div>
 
@@ -924,6 +934,12 @@ export function JobBoard({
                             <span className="font-semibold text-[#2557a7]">
                               {selectedJob.company_name}
                             </span>
+                            {selectedJob.is_verified_recruiter && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                                <BadgeCheck className="h-3.5 w-3.5" />
+                                Verified
+                              </span>
+                            )}
                           </div>
                           <p className="mt-1 text-sm text-slate-500">
                             {selectedJob.location} • {selectedJob.work_mode}
@@ -976,11 +992,68 @@ export function JobBoard({
                         />
                         {savedIds.has(selectedJob.id) ? "Saved" : "Save"}
                       </button>
+                      <ShareJobButton
+                        jobId={selectedJob.id}
+                        jobTitle={selectedJob.title}
+                        companyName={selectedJob.company_name}
+                        compact
+                      />
                     </div>
                   </div>
 
                   {/* Body */}
                   <div className="space-y-6 p-6">
+                    {selectedJob.job_type === "Walk-in" &&
+                      (selectedJob.walkin_date ||
+                        selectedJob.walkin_time ||
+                        selectedJob.walkin_venue) && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950">
+                          <p className="flex items-center gap-1.5 font-bold">
+                            <CalendarDays className="h-4 w-4 text-amber-700" />
+                            Walk-in Drive Details
+                          </p>
+                          <div className="mt-2 space-y-1 text-xs">
+                            {selectedJob.walkin_date && (
+                              <p>
+                                <strong>Date:</strong>{" "}
+                                {new Date(selectedJob.walkin_date).toLocaleDateString(
+                                  "en-IN",
+                                  { day: "numeric", month: "short", year: "numeric" }
+                                )}
+                              </p>
+                            )}
+                            {selectedJob.walkin_time && (
+                              <p>
+                                <strong>Time:</strong> {selectedJob.walkin_time}
+                              </p>
+                            )}
+                            {selectedJob.walkin_venue && (
+                              <p>
+                                <strong>Venue:</strong> {selectedJob.walkin_venue}
+                              </p>
+                            )}
+                          </div>
+                          {selectedJob.walkin_map_url &&
+                            isSafeHttpUrl(selectedJob.walkin_map_url) && (
+                              <a
+                                href={selectedJob.walkin_map_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                              >
+                                Google Maps
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                        </div>
+                      )}
+
+                    {getDeadlineInfo(selectedJob.expires_at).label && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        Apply by {getDeadlineInfo(selectedJob.expires_at).label}
+                      </div>
+                    )}
                     {/* Job Insights Grid */}
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                       <div className="rounded-xl bg-slate-50 p-3">

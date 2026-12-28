@@ -71,9 +71,6 @@ function UnifiedAuthContent() {
   const [successMsg, setSuccessMsg] = useState("");
   const [lockoutLeft, setLockoutLeft] = useState(0);
 
-  const MAX_LOGIN_ATTEMPTS = 5;
-  const LOCKOUT_MS = 10 * 60 * 1000; // 10 minutes
-
   React.useEffect(() => {
     if (lockoutLeft <= 0) return;
     const t = window.setInterval(() => {
@@ -82,56 +79,47 @@ function UnifiedAuthContent() {
     return () => window.clearInterval(t);
   }, [lockoutLeft]);
 
-  const getLoginGuardKey = (addr: string) =>
-    `jobrole_login_guard_${addr.trim().toLowerCase()}`;
-
-  const checkLockout = (addr: string): number => {
-    if (typeof window === "undefined" || !addr.trim()) return 0;
-    try {
-      const raw = window.localStorage.getItem(getLoginGuardKey(addr));
-      if (!raw) return 0;
-      const parsed = JSON.parse(raw) as { count: number; lockedUntil: number };
-      if (parsed.lockedUntil && Date.now() < parsed.lockedUntil) {
-        return Math.ceil((parsed.lockedUntil - Date.now()) / 1000);
-      }
-      return 0;
-    } catch {
-      return 0;
+  const callLoginGuard = async (
+    action: "check" | "fail" | "reset",
+    addr: string
+  ): Promise<{ locked: boolean; remainingSeconds: number; attemptsLeft: number }> => {
+    const trimmed = addr.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@")) {
+      return { locked: false, remainingSeconds: 0, attemptsLeft: 5 };
     }
-  };
-
-  const recordFailedLogin = (addr: string): { locked: boolean; left: number } => {
-    if (typeof window === "undefined" || !addr.trim())
-      return { locked: false, left: MAX_LOGIN_ATTEMPTS - 1 };
-    const key = getLoginGuardKey(addr);
-    let count = 0;
     try {
-      const raw = window.localStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { count: number; lockedUntil: number };
-        count = parsed.lockedUntil && Date.now() >= parsed.lockedUntil ? 0 : parsed.count || 0;
+      const res = await fetch("/api/auth/login-guard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, email: trimmed }),
+      });
+      const data = await res.json();
+      if (typeof data?.locked === "boolean") {
+        return {
+          locked: data.locked,
+          remainingSeconds: Number(data.remainingSeconds) || 0,
+          attemptsLeft: Number(data.attemptsLeft) ?? 5,
+        };
       }
     } catch {
-      count = 0;
+      // Fail open only on transient network failure; auth check still runs server-side
     }
-    count += 1;
-    if (count >= MAX_LOGIN_ATTEMPTS) {
-      window.localStorage.setItem(
-        key,
-        JSON.stringify({ count, lockedUntil: Date.now() + LOCKOUT_MS })
-      );
-      setLockoutLeft(600);
-      return { locked: true, left: 0 };
-    }
-    window.localStorage.setItem(key, JSON.stringify({ count, lockedUntil: 0 }));
-    return { locked: false, left: MAX_LOGIN_ATTEMPTS - count };
+    return { locked: false, remainingSeconds: 0, attemptsLeft: 5 };
   };
 
-  const clearFailedLogin = (addr: string) => {
-    if (typeof window !== "undefined" && addr.trim()) {
-      window.localStorage.removeItem(getLoginGuardKey(addr));
+  const checkLockout = async (addr: string) => callLoginGuard("check", addr);
+
+  const recordFailedLogin = async (addr: string) => {
+    const guard = await callLoginGuard("fail", addr);
+    if (guard.locked && guard.remainingSeconds > 0) {
+      setLockoutLeft(guard.remainingSeconds);
     }
+    return { locked: guard.locked, left: guard.attemptsLeft };
+  };
+
+  const clearFailedLogin = async (addr: string) => {
     setLockoutLeft(0);
+    await callLoginGuard("reset", addr);
   };
 
   const isRecruiter = role === "recruiter";
@@ -233,14 +221,16 @@ function UnifiedAuthContent() {
     setSuccessMsg("");
 
     if (!isRegister) {
-      const remaining = checkLockout(email);
-      if (remaining > 0) {
-        setLockoutLeft(remaining);
-        const mins = Math.floor(remaining / 60);
-        const secs = remaining % 60;
+      setLoading(true);
+      const guardStatus = await checkLockout(email);
+      if (guardStatus.locked && guardStatus.remainingSeconds > 0) {
+        setLockoutLeft(guardStatus.remainingSeconds);
+        const mins = Math.floor(guardStatus.remainingSeconds / 60);
+        const secs = guardStatus.remainingSeconds % 60;
         setError(
           `Too many incorrect passwords. Please wait ${mins}m ${String(secs).padStart(2, "0")}s before trying again.`
         );
+        setLoading(false);
         return;
       }
     }
@@ -249,15 +239,17 @@ function UnifiedAuthContent() {
       if (!isRegister) {
         const res = demoLogin(email, password, role);
         if (!res.ok) {
-          const guard = recordFailedLogin(email);
+          const guard = await recordFailedLogin(email);
           setError(
             guard.locked
               ? "5 incorrect passwords entered. Account login locked for 10 minutes."
-              : `${res.error || "Invalid demo credentials."} (${guard.left} attempts left)`
+              : `${res.error || "Invalid credentials."} (${guard.left} attempts left)`
           );
+          setLoading(false);
           return;
         }
-        clearFailedLogin(email);
+        await clearFailedLogin(email);
+        setLoading(false);
         if (redirectPath && role === "seeker") {
           router.push(redirectPath);
         } else {
@@ -267,7 +259,7 @@ function UnifiedAuthContent() {
         return;
       }
       setError(
-        "Supabase is not configured yet. Switch to Login and use the demo credentials below to preview."
+        "Registration is temporarily unavailable right now. Please try again later."
       );
       return;
     }
@@ -379,7 +371,7 @@ function UnifiedAuthContent() {
           });
 
         if (signInError) {
-          const guard = recordFailedLogin(email);
+          const guard = await recordFailedLogin(email);
           setError(
             guard.locked
               ? "5 incorrect passwords entered. Account login locked for 10 minutes."
@@ -388,7 +380,7 @@ function UnifiedAuthContent() {
           setLoading(false);
           return;
         }
-        clearFailedLogin(email);
+        await clearFailedLogin(email);
 
         // Strict RBAC check
         let actualRole: UserRole | null = null;

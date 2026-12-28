@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getAdminSupabase } from "@/lib/admin-supabase";
 import {
   OTP_EXPIRY_MINUTES,
   OTP_RESEND_COOLDOWN_SECONDS,
@@ -9,16 +9,7 @@ import {
   memoryKey,
   memoryOtpStore,
 } from "@/lib/otp-store";
-import { isSupabaseConfigured, SITE_NAME, SITE_DOMAIN } from "@/lib/config";
-
-function getAdminSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey || !isSupabaseConfigured()) return null;
-  return createClient(url, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
+import { SITE_NAME, SITE_DOMAIN } from "@/lib/config";
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,9 +37,37 @@ export async function POST(request: NextRequest) {
 
     const now = Date.now();
     const key = memoryKey(email, purpose);
-    const existingMem = memoryOtpStore.get(key);
     const cooldownSeconds =
       purpose === "reset_password" ? 60 : OTP_RESEND_COOLDOWN_SECONDS;
+    const adminSupabase = getAdminSupabase();
+
+    // Check database cooldown first (reliable across Vercel serverless instances)
+    if (adminSupabase) {
+      const { data: latestOtp } = await adminSupabase
+        .from("email_otps")
+        .select("created_at")
+        .eq("email", email)
+        .eq("purpose", purpose)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (latestOtp?.created_at) {
+        const elapsedMs = now - new Date(latestOtp.created_at).getTime();
+        if (elapsedMs < cooldownSeconds * 1000) {
+          const wait = Math.ceil((cooldownSeconds * 1000 - elapsedMs) / 1000);
+          return NextResponse.json(
+            {
+              error: `Please wait ${wait}s before requesting another OTP.`,
+              retryAfterSeconds: wait,
+            },
+            { status: 429 }
+          );
+        }
+      }
+    }
+
+    const existingMem = memoryOtpStore.get(key);
     if (
       existingMem &&
       now - existingMem.createdAt < cooldownSeconds * 1000
@@ -72,7 +91,6 @@ export async function POST(request: NextRequest) {
     ).toISOString();
 
     // Save hashed OTP in Supabase (if service role key is set)
-    const adminSupabase = getAdminSupabase();
     if (adminSupabase) {
       // Remove previous unverified OTPs for this email+purpose
       await adminSupabase
