@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAdminSupabase } from "@/lib/admin-supabase";
 import { isSupabaseConfigured } from "@/lib/config";
 import { sendApplicationStatusEmail } from "@/lib/mailer";
+import { checkRateLimit, verifySameOrigin } from "@/lib/security";
 import type { ApplicationStatus } from "@/lib/types";
 
 const ALLOWED_STATUSES: ApplicationStatus[] = [
@@ -14,6 +15,9 @@ const ALLOWED_STATUSES: ApplicationStatus[] = [
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    }
     if (!isSupabaseConfigured()) {
       return NextResponse.json({ ok: true, skipped: true });
     }
@@ -42,7 +46,7 @@ export async function POST(request: NextRequest) {
     const { data: app, error } = await db
       .from("applications")
       .select(
-        "id, job_id, seeker_id, interview_at, interview_mode, interview_link, job:jobs(title, company_name, recruiter_id), seeker:profiles(full_name, email)"
+        "id, job_id, seeker_id, status, interview_at, interview_mode, interview_link, job:jobs(title, company_name, recruiter_id), seeker:profiles(full_name, email)"
       )
       .eq("id", applicationId)
       .maybeSingle();
@@ -61,6 +65,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
+    // Strict check: only email a status that actually matches the persisted database state
+    if (app.status !== status) {
+      return NextResponse.json(
+        { error: "Status does not match current application record." },
+        { status: 409 }
+      );
+    }
+
+    const rl = await checkRateLimit(`status_email:${user.id}:${applicationId}`, 3, 60 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json({ ok: true, skipped: true });
+    }
+
     if (!seekerRow?.email) {
       return NextResponse.json({ ok: true, skipped: true });
     }
@@ -70,10 +87,10 @@ export async function POST(request: NextRequest) {
       toName: seekerRow.full_name || "Candidate",
       jobTitle: jobRow.title || "Role",
       companyName: jobRow.company_name || "Company",
-      status,
-      interviewAt: body?.interviewAt || app.interview_at || null,
-      interviewMode: body?.interviewMode || app.interview_mode || null,
-      interviewLink: body?.interviewLink || app.interview_link || null,
+      status: app.status as ApplicationStatus,
+      interviewAt: app.interview_at || null,
+      interviewMode: app.interview_mode || null,
+      interviewLink: app.interview_link || null,
     });
 
     return NextResponse.json({ ok: result.ok, skipped: result.skipped ?? false });

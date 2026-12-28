@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAdminSupabase } from "@/lib/admin-supabase";
+import { getAdminSupabase, getClientIp } from "@/lib/admin-supabase";
+import { checkRateLimit, safeEqual } from "@/lib/security";
 import {
   OTP_MAX_ATTEMPTS,
   hashOtp,
@@ -19,6 +20,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Please enter a valid email and 6-digit OTP." },
         { status: 400 }
+      );
+    }
+
+    const ip = getClientIp(request);
+    const ipRl = await checkRateLimit(`otp_verify:${ip}`, 15, 15 * 60 * 1000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        { error: `Too many verification attempts. Please wait ${ipRl.retryAfterSeconds}s.` },
+        { status: 429 }
       );
     }
 
@@ -53,7 +63,7 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        if (record.otp_hash !== expectedHash) {
+        if (!safeEqual(String(record.otp_hash || ""), expectedHash)) {
           await adminSupabase
             .from("email_otps")
             .update({ attempts: (record.attempts || 0) + 1 })
@@ -101,7 +111,7 @@ export async function POST(request: NextRequest) {
         { status: 429 }
       );
     }
-    if (mem.otpHash !== expectedHash) {
+    if (!safeEqual(mem.otpHash, expectedHash)) {
       mem.attempts += 1;
       memoryOtpStore.set(key, mem);
       return NextResponse.json(

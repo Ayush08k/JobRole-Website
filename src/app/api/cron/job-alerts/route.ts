@@ -2,13 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAdminSupabase } from "@/lib/admin-supabase";
 import { getStateLabel, isSupabaseConfigured } from "@/lib/config";
 import { sendJobAlertEmail } from "@/lib/mailer";
+import { safeEqual } from "@/lib/security";
 import type { Job } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
+  const authHeader = request.headers.get("authorization") || "";
 
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || !safeEqual(authHeader, `Bearer ${cronSecret}`)) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -76,6 +77,12 @@ export async function GET(request: NextRequest) {
         .eq("id", alert.id);
     }
   }
+
+  // Clean up expired OTPs and stale rate-limit / lockout entries during daily maintenance
+  await Promise.all([
+    admin.from("email_otps").delete().lt("expires_at", nowIso),
+    admin.from("login_attempts").delete().lt("updated_at", sinceIso),
+  ]);
 
   return NextResponse.json({ ok: true, alertsChecked: alerts.length, sent });
 }

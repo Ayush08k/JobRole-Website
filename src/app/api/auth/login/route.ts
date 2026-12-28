@@ -7,10 +7,14 @@ import {
   recordFailedLoginAttempt,
 } from "@/lib/login-guard";
 import { isSupabaseConfigured } from "@/lib/config";
+import { verifySameOrigin } from "@/lib/security";
 import type { UserRole } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    }
     if (!isSupabaseConfigured()) {
       return NextResponse.json(
         { error: "Login service is temporarily unavailable." },

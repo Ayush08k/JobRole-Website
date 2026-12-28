@@ -31,6 +31,7 @@ import {
   formatSalary,
 } from "@/lib/config";
 import { LOCAL_PREVIEW_JOBS } from "@/lib/local-jobs";
+import { isSafeHttpUrl, resumeViewerUrl } from "@/lib/hiring-helpers";
 import type {
   Application,
   CertificateItem,
@@ -254,14 +255,17 @@ function SeekerDashboardInner() {
           setSaving(false);
           return;
         }
-        const ext = resumeFile.name.split(".").pop() || "pdf";
-        const path = `${user.id}/${Date.now()}-resume.${ext}`;
+        const safeExt = (resumeFile.name.split(".").pop() || "pdf")
+          .replace(/[^a-zA-Z0-9]/g, "")
+          .toLowerCase()
+          .slice(0, 8) || "pdf";
+        const path = `${user.id}/${Date.now()}-resume.${safeExt}`;
         const { error: uploadErr } = await supabase.storage
           .from("resumes")
           .upload(path, resumeFile, { upsert: true });
         if (!uploadErr) {
-          const { data } = supabase.storage.from("resumes").getPublicUrl(path);
-          resumeUrl = data.publicUrl;
+          // Store private storage object path (served via authorized short-lived signed URLs)
+          resumeUrl = path;
           resumeFilename = resumeFile.name;
         }
       }
@@ -507,9 +511,9 @@ function SeekerDashboardInner() {
                     </span>
                     {app.resume_url && (
                       <a
-                        href={app.resume_url}
+                        href={resumeViewerUrl(app.resume_url, "view")}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         <FileText className="h-3.5 w-3.5" />
@@ -925,7 +929,7 @@ function SeekerDashboardInner() {
                           placeholder="https://drive.google.com/file/d/..."
                           className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#2557a7]"
                         />
-                        {cert.drive_link.trim() && (
+                        {cert.drive_link.trim() && isSafeHttpUrl(cert.drive_link.trim()) && (
                           <a
                             href={cert.drive_link.trim()}
                             target="_blank"
@@ -977,7 +981,7 @@ function SeekerDashboardInner() {
               </label>
               {profile?.resume_url && (
                 <a
-                  href={profile.resume_url}
+                  href={resumeViewerUrl(profile.resume_url, "view")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-sm font-semibold text-[#2557a7] hover:underline"

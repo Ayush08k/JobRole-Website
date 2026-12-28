@@ -1,8 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getAdminSupabase } from "@/lib/admin-supabase";
+import { getAdminSupabase, getClientIp } from "@/lib/admin-supabase";
 import { isSupabaseConfigured, SITE_NAME } from "@/lib/config";
 import { sendTransactionalEmail } from "@/lib/mailer";
+import {
+  checkRateLimit,
+  isValidImageMagicBytes,
+  verifySameOrigin,
+} from "@/lib/security";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 const ALLOWED_TYPES = new Set([
@@ -23,6 +28,18 @@ function escapeHtml(value: string): string {
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    }
+    const ip = getClientIp(request);
+    const rl = await checkRateLimit(`feedback:${ip}`, 5, 60 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many feedback submissions. Please wait ${rl.retryAfterSeconds}s.` },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const problem = String(body?.problem || "").trim();
     const pageUrl = String(body?.pageUrl || "").trim().slice(0, 300);
@@ -45,6 +62,7 @@ export async function POST(request: NextRequest) {
     }
 
     let userId: string | null = null;
+    let isVerifiedUser = false;
     // Prefer authenticated user details when available
     if (isSupabaseConfigured()) {
       try {
@@ -54,6 +72,7 @@ export async function POST(request: NextRequest) {
         } = await supabase.auth.getUser();
         if (user) {
           userId = user.id;
+          isVerifiedUser = true;
           userEmail = user.email || userEmail;
           const { data: prof } = await supabase
             .from("profiles")
@@ -96,6 +115,19 @@ export async function POST(request: NextRequest) {
       }
 
       if (cleanedBase64) {
+        const decodedBuf = Buffer.from(cleanedBase64, "base64");
+        if (decodedBuf.length > MAX_IMAGE_BYTES) {
+          return NextResponse.json(
+            { error: "Image is too large. Maximum allowed size is 2 MB." },
+            { status: 400 }
+          );
+        }
+        if (!isValidImageMagicBytes(decodedBuf, rawType)) {
+          return NextResponse.json(
+            { error: "Invalid or corrupted image file. Please upload a real PNG, JPG, WEBP, or GIF." },
+            { status: 400 }
+          );
+        }
         const safeName = rawName
           .replace(/[^a-zA-Z0-9._-]+/g, "_")
           .slice(0, 60) || "screenshot.png";
@@ -119,7 +151,7 @@ export async function POST(request: NextRequest) {
         <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#2557a7;">${escapeHtml(SITE_NAME)}</p>
         <h2 style="margin:0 0 16px;font-size:20px;color:#0f172a;">Feedback</h2>
         <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:16px;font-size:13px;color:#334155;line-height:1.6;">
-          <p style="margin:0;"><strong>From:</strong> ${escapeHtml(userName || "Anonymous")}</p>
+          <p style="margin:0;"><strong>From:</strong> ${escapeHtml(userName || "Anonymous")}${isVerifiedUser ? "" : " (unverified sender)"}</p>
           <p style="margin:0;"><strong>Email:</strong> ${escapeHtml(userEmail || "Not provided")}</p>
           <p style="margin:0;"><strong>Role:</strong> ${escapeHtml(roleLabel)}</p>
           ${pageUrl ? `<p style="margin:0;"><strong>Page:</strong> ${escapeHtml(pageUrl)}</p>` : ""}

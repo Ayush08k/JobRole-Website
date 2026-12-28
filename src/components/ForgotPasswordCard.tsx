@@ -134,8 +134,14 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
     e.preventDefault();
     setError("");
 
-    if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters long.");
+    if (
+      newPassword.length < 8 ||
+      !/[a-zA-Z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
+      setError(
+        "Password must be at least 8 characters and include a letter and a number."
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -347,10 +353,10 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
                     id="new-password"
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Min 8 chars (letter + number)"
                     className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
@@ -368,7 +374,7 @@ export function ForgotPasswordCard({ role }: { role?: UserRole }) {
                     id="confirm-password"
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"

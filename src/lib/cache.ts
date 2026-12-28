@@ -1,10 +1,10 @@
 /**
  * Lightweight client-side cache & cookie helpers for instant revisits
- * (previously viewed jobs, candidate profiles, and recruiter "Viewed" badges).
+ * (previously viewed jobs, candidate summaries, and recruiter "Viewed" badges).
  */
 
 const MEMORY_CACHE = new Map<string, { data: unknown; ts: number }>();
-const DEFAULT_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
+const DEFAULT_TTL_MS = 1000 * 60 * 60; // 1 hour (reduced for PII hygiene)
 const VIEWED_CANDIDATES_COOKIE = "jobrole_viewed_candidates";
 
 export function setCache<T>(key: string, data: T): void {
@@ -12,11 +12,28 @@ export function setCache<T>(key: string, data: T): void {
   MEMORY_CACHE.set(key, entry);
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(`jr_cache_${key}`, JSON.stringify(entry));
+      // Do not persist raw email/phone PII inside long-lived browser localStorage
+      const safeData = sanitizeCacheEntry(data);
+      window.localStorage.setItem(
+        `jr_cache_${key}`,
+        JSON.stringify({ data: safeData, ts: entry.ts })
+      );
     } catch {
       // ignore quota errors
     }
   }
+}
+
+function sanitizeCacheEntry<T>(data: T): T {
+  if (!data || typeof data !== "object") return data;
+  const copy = { ...(data as Record<string, unknown>) };
+  if (copy.seeker && typeof copy.seeker === "object") {
+    const seekerCopy = { ...(copy.seeker as Record<string, unknown>) };
+    delete seekerCopy.email;
+    delete seekerCopy.phone;
+    copy.seeker = seekerCopy;
+  }
+  return copy as T;
 }
 
 export function getCache<T>(key: string, maxAgeMs = DEFAULT_TTL_MS): T | null {
@@ -63,10 +80,41 @@ export function markCandidateViewedCookie(candidateKey: string): Set<string> {
     const serialized = encodeURIComponent(
       JSON.stringify(Array.from(set).slice(-200))
     );
+    const secureFlag =
+      typeof window !== "undefined" && window.location.protocol === "https:"
+        ? "; Secure"
+        : "";
     // 30-day cookie so "Viewed" persists across sessions for recruiters
     document.cookie = `${VIEWED_CANDIDATES_COOKIE}=${serialized}; path=/; max-age=${
       60 * 60 * 24 * 30
-    }; SameSite=Lax`;
+    }; SameSite=Lax${secureFlag}`;
   }
   return set;
+}
+
+/**
+ * Purges all cached application data & viewed cookies on sign-out
+ * so shared devices never retain a previous user's cached records.
+ */
+export function clearAppCache(): void {
+  MEMORY_CACHE.clear();
+  if (typeof window !== "undefined") {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith("jr_cache_")) toRemove.push(k);
+      }
+      toRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (typeof document !== "undefined") {
+    const secureFlag =
+      typeof window !== "undefined" && window.location.protocol === "https:"
+        ? "; Secure"
+        : "";
+    document.cookie = `${VIEWED_CANDIDATES_COOKIE}=; path=/; max-age=0; SameSite=Lax${secureFlag}`;
+  }
 }

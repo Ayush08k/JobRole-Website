@@ -1,10 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAdminSupabase } from "@/lib/admin-supabase";
+import { getAdminSupabase, getClientIp } from "@/lib/admin-supabase";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/config";
+import { checkRateLimit, verifySameOrigin } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
   try {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    }
+    const ip = getClientIp(request);
+    const rl = await checkRateLimit(`contact:${ip}`, 5, 60 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `Too many messages sent. Please wait ${rl.retryAfterSeconds}s.` },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const name = String(body?.name || "").trim();
     const email = String(body?.email || "").trim().toLowerCase();

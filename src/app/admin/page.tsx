@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   BadgeCheck,
   BarChart3,
@@ -99,6 +100,11 @@ function AdminPageInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteJob, setConfirmDeleteJob] = useState<{
+    id: string;
+    title: string;
+    company_name: string;
+  } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -392,7 +398,13 @@ function AdminPageInner() {
                 <button
                   type="button"
                   disabled={busyId === j.id}
-                  onClick={() => performAction("delete_job", j.id)}
+                  onClick={() =>
+                    setConfirmDeleteJob({
+                      id: j.id,
+                      title: j.title,
+                      company_name: j.company_name,
+                    })
+                  }
                   className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
                   aria-label="Delete job"
                 >
@@ -481,6 +493,61 @@ function AdminPageInner() {
           )}
         </div>
       )}
+      <AnimatePresence>
+        {confirmDeleteJob && (
+          <motion.div
+            key="admin-del-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setConfirmDeleteJob(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              key="admin-del-dialog"
+              initial={{ opacity: 0, scale: 0.92, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl"
+            >
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <Trash2 className="h-6 w-6" />
+              </div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Delete this job posting?
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                <span className="font-semibold text-slate-900">
+                  {confirmDeleteJob.title}
+                </span>{" "}
+                at {confirmDeleteJob.company_name} will be permanently removed.
+              </p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteJob(null)}
+                  className="rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const target = confirmDeleteJob;
+                    setConfirmDeleteJob(null);
+                    await performAction("delete_job", target.id);
+                  }}
+                  className="rounded-xl bg-rose-600 py-2.5 text-sm font-bold text-white hover:bg-rose-700"
+                >
+                  Yes, Delete
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { STATUS_STYLES, formatRelativeDate } from "@/lib/config";
+import { isSafeHttpUrl, resumeViewerUrl } from "@/lib/hiring-helpers";
 import type { Application } from "@/lib/types";
 
 interface CandidateProfileModalProps {
@@ -288,7 +289,7 @@ export function CandidateProfileModal({
                               {cert.issue_date ? ` • Issued ${cert.issue_date}` : ""}
                             </p>
                           </div>
-                          {cert.drive_link && (
+                          {cert.drive_link && isSafeHttpUrl(cert.drive_link) && (
                             <a
                               href={cert.drive_link}
                               target="_blank"
@@ -362,7 +363,7 @@ export function CandidateProfileModal({
                 {resumeUrl && (
                   <div className="flex flex-wrap items-center gap-2">
                     <a
-                      href={resumeUrl}
+                      href={resumeViewerUrl(resumeUrl, "view")}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#2557a7] bg-white px-4 py-2 text-xs font-bold text-[#2557a7] shadow-xs hover:bg-blue-50"
@@ -371,10 +372,9 @@ export function CandidateProfileModal({
                       View Resume
                     </a>
                     <a
-                      href={resumeUrl}
+                      href={resumeViewerUrl(resumeUrl, "download")}
                       target="_blank"
                       rel="noopener noreferrer"
-                      download
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2557a7] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#164081]"
                     >
                       <Download className="h-3.5 w-3.5" />

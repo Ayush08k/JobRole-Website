@@ -9,11 +9,14 @@ export function generateSixDigitOtp(): string {
 }
 
 export function hashOtp(email: string, otp: string, purpose: string): string {
+  const isProd = process.env.NODE_ENV === "production";
   const secret =
     process.env.OTP_SECRET ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    "jobrole-local-otp-secret";
+    (isProd ? "" : "jobrole-dev-only-otp-secret");
+  if (!secret) {
+    throw new Error("OTP_SECRET must be set in production.");
+  }
   return crypto
     .createHmac("sha256", secret)
     .update(`${email.trim().toLowerCase()}:${purpose}:${otp.trim()}`)

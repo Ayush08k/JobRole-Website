@@ -2,8 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAdminSupabase } from "@/lib/admin-supabase";
 import { isSupabaseConfigured } from "@/lib/config";
+import { verifySameOrigin } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ error: "Unavailable right now." }, { status: 503 });
   }

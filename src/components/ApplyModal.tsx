@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "./AuthProvider";
+import { isSafeHttpUrl, resumeViewerUrl } from "@/lib/hiring-helpers";
 import type { Job, Profile } from "@/lib/types";
 
 interface ApplyModalProps {
@@ -48,9 +49,9 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
     }
     const supabase = createClient();
     supabase
-      .from("profiles")
+      .from("public_company_profiles")
       .select(
-        "company_name, company_website, company_size, company_industry, phone, location, bio"
+        "company_name, company_website, company_size, company_industry, phone, location, bio, is_verified_recruiter"
       )
       .eq("id", job.recruiter_id)
       .maybeSingle()
@@ -353,7 +354,8 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                       {companyInfo.phone}
                     </a>
                   )}
-                  {companyInfo?.company_website && (
+                  {companyInfo?.company_website &&
+                    isSafeHttpUrl(companyInfo.company_website) && (
                     <a
                       href={companyInfo.company_website}
                       target="_blank"
@@ -401,7 +403,7 @@ export function ApplyModal({ job, onClose, onApplied }: ApplyModalProps) {
                       </span>
                     </div>
                     <a
-                      href={profile.resume_url}
+                      href={resumeViewerUrl(profile.resume_url, "view")}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2557a7] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#164081]"

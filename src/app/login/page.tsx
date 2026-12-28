@@ -17,7 +17,6 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useAuth, DEMO_ACCOUNTS } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
 import { LiquidBlobBackdrop, LiquidReveal } from "@/components/LiquidMotion";
@@ -70,6 +69,9 @@ function UnifiedAuthContent() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [lockoutLeft, setLockoutLeft] = useState(0);
+  const demoFailsRef = React.useRef<Map<string, { count: number; lockedUntil: number }>>(
+    new Map()
+  );
 
   React.useEffect(() => {
     if (lockoutLeft <= 0) return;
@@ -79,47 +81,43 @@ function UnifiedAuthContent() {
     return () => window.clearInterval(t);
   }, [lockoutLeft]);
 
-  const callLoginGuard = async (
-    action: "check" | "fail" | "reset",
-    addr: string
-  ): Promise<{ locked: boolean; remainingSeconds: number; attemptsLeft: number }> => {
-    const trimmed = addr.trim().toLowerCase();
-    if (!trimmed || !trimmed.includes("@")) {
-      return { locked: false, remainingSeconds: 0, attemptsLeft: 5 };
+  const checkLockout = (addr: string) => {
+    const key = addr.trim().toLowerCase();
+    const rec = demoFailsRef.current.get(key);
+    if (rec?.lockedUntil && Date.now() < rec.lockedUntil) {
+      return {
+        locked: true,
+        remainingSeconds: Math.ceil((rec.lockedUntil - Date.now()) / 1000),
+        attemptsLeft: 0,
+      };
     }
-    try {
-      const res = await fetch("/api/auth/login-guard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, email: trimmed }),
+    return {
+      locked: false,
+      remainingSeconds: 0,
+      attemptsLeft: Math.max(0, 5 - (rec?.count || 0)),
+    };
+  };
+
+  const recordFailedLogin = (addr: string) => {
+    const key = addr.trim().toLowerCase();
+    const prev = demoFailsRef.current.get(key);
+    const expired = prev?.lockedUntil && Date.now() >= prev.lockedUntil;
+    const count = (expired ? 0 : prev?.count || 0) + 1;
+    if (count >= 5) {
+      demoFailsRef.current.set(key, {
+        count,
+        lockedUntil: Date.now() + 10 * 60 * 1000,
       });
-      const data = await res.json();
-      if (typeof data?.locked === "boolean") {
-        return {
-          locked: data.locked,
-          remainingSeconds: Number(data.remainingSeconds) || 0,
-          attemptsLeft: Number(data.attemptsLeft) ?? 5,
-        };
-      }
-    } catch {
-      // Fail open only on transient network failure; auth check still runs server-side
+      setLockoutLeft(600);
+      return { locked: true, left: 0 };
     }
-    return { locked: false, remainingSeconds: 0, attemptsLeft: 5 };
+    demoFailsRef.current.set(key, { count, lockedUntil: 0 });
+    return { locked: false, left: 5 - count };
   };
 
-  const checkLockout = async (addr: string) => callLoginGuard("check", addr);
-
-  const recordFailedLogin = async (addr: string) => {
-    const guard = await callLoginGuard("fail", addr);
-    if (guard.locked && guard.remainingSeconds > 0) {
-      setLockoutLeft(guard.remainingSeconds);
-    }
-    return { locked: guard.locked, left: guard.attemptsLeft };
-  };
-
-  const clearFailedLogin = async (addr: string) => {
+  const clearFailedLogin = (addr: string) => {
+    demoFailsRef.current.delete(addr.trim().toLowerCase());
     setLockoutLeft(0);
-    await callLoginGuard("reset", addr);
   };
 
   const isRecruiter = role === "recruiter";
@@ -223,7 +221,7 @@ function UnifiedAuthContent() {
     if (!configured) {
       if (!isRegister) {
         setLoading(true);
-        const guardStatus = await checkLockout(email);
+        const guardStatus = checkLockout(email);
         if (guardStatus.locked && guardStatus.remainingSeconds > 0) {
           setLockoutLeft(guardStatus.remainingSeconds);
           const mins = Math.floor(guardStatus.remainingSeconds / 60);
@@ -236,7 +234,7 @@ function UnifiedAuthContent() {
         }
         const res = demoLogin(email, password, role);
         if (!res.ok) {
-          const guard = await recordFailedLogin(email);
+          const guard = recordFailedLogin(email);
           setError(
             guard.locked
               ? "5 incorrect passwords entered. Account login locked for 10 minutes."
@@ -245,7 +243,7 @@ function UnifiedAuthContent() {
           setLoading(false);
           return;
         }
-        await clearFailedLogin(email);
+        clearFailedLogin(email);
         setLoading(false);
         if (redirectPath && role === "seeker") {
           router.push(redirectPath);
@@ -272,93 +270,75 @@ function UnifiedAuthContent() {
         );
         return;
       }
-      if (password.length < 6) {
-        setError("Password must be at least 6 characters long.");
+      if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+        setError("Password must be at least 8 characters and include a letter and a number.");
         return;
       }
     }
 
     setLoading(true);
     try {
-      const supabase = createClient();
-
       if (isRegister) {
-        // Email was already verified via Brevo OTP (/api/otp/verify) — now create the Supabase Auth user
-        const { data: signUpData, error: signUpError } =
-          await supabase.auth.signUp({
+        // Strict server-side registration: verifies Brevo OTP in DB, creates user, sets verified flag server-side
+        const regRes = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             email: email.trim(),
+            otp: otp.trim(),
             password,
-            options: {
-              data: {
-                full_name: fullName.trim(),
-                phone: phone.trim(),
-                location: location.trim(),
-                role,
-                ...(isRecruiter
-                  ? {
-                      company_name: companyName.trim(),
-                      recruiter_designation: recruiterDesignation.trim(),
-                      company_size: companySize,
-                      company_industry: companyIndustry,
-                      company_website: companyWebsite.trim(),
-                    }
-                  : {
-                      work_status: workStatus,
-                      experience_years:
-                        workStatus === "Experienced"
-                          ? Number(expYears) || 1
-                          : 0,
-                      target_role: currentRole.trim(),
-                      highest_education: highestEducation,
-                    }),
-              },
-            },
-          });
-
-        if (signUpError) {
-          setError(signUpError.message);
+            role,
+            full_name: fullName.trim(),
+            phone: phone.trim(),
+            location: location.trim(),
+            ...(isRecruiter
+              ? {
+                  company_name: companyName.trim(),
+                  recruiter_designation: recruiterDesignation.trim(),
+                  company_size: companySize,
+                  company_industry: companyIndustry,
+                  company_website: companyWebsite.trim(),
+                }
+              : {
+                  work_status: workStatus,
+                  experience_years:
+                    workStatus === "Experienced" ? Number(expYears) || 1 : 0,
+                  target_role: currentRole.trim(),
+                  highest_education: highestEducation,
+                }),
+          }),
+        });
+        const regData = await regRes.json();
+        if (!regRes.ok || !regData.ok) {
+          setError(regData.error || "Unable to register. Please try again.");
           setLoading(false);
           return;
         }
 
-        const authUser = signUpData.user;
-        if (authUser && signUpData.session) {
-          await supabase.from("profiles").upsert(
-            {
-              id: authUser.id,
-              email: email.trim(),
-              full_name: fullName.trim(),
-              phone: phone.trim(),
-              location: location.trim(),
-              role,
-              ...(isRecruiter
-                ? {
-                    company_name: companyName.trim(),
-                    recruiter_designation: recruiterDesignation.trim(),
-                    company_size: companySize,
-                    company_industry: companyIndustry,
-                    company_website: companyWebsite.trim(),
-                  }
-                : {
-                    work_status: workStatus,
-                    experience_years:
-                      workStatus === "Experienced" ? Number(expYears) || 1 : 0,
-                    target_role: currentRole.trim(),
-                    highest_education: highestEducation,
-                  }),
-              email_verified: true,
-              email_verified_at: new Date().toISOString(),
-            },
-            { onConflict: "id" }
+        // Now establish session strictly via /api/auth/login
+        const loginRes = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            role,
+            redirect: redirectPath || "",
+          }),
+        });
+        const loginData = await loginRes.json();
+        if (!loginRes.ok || !loginData.ok) {
+          setError(
+            "Account created! Please switch to the Login tab to sign in."
           );
+          setLoading(false);
+          return;
         }
 
         await refreshProfile();
-        if (redirectPath && role === "seeker") {
-          router.push(redirectPath);
-        } else {
-          router.push(isRecruiter ? "/recruiter/dashboard" : "/");
-        }
+        router.push(
+          loginData.destination || (isRecruiter ? "/recruiter/dashboard" : "/")
+        );
         router.refresh();
       } else {
         // Strict server-side login: verifies credentials, lockout, is_admin, and Seeker/Recruiter role every time
@@ -897,12 +877,12 @@ function UnifiedAuthContent() {
                     id="password"
                     type={showPassword ? "text" : "password"}
                     required
-                    minLength={isRegister ? 6 : undefined}
+                    minLength={isRegister ? 8 : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={
                       isRegister
-                        ? "Minimum 6 characters"
+                        ? "Min 8 chars (letter + number)"
                         : "Enter your password"
                     }
                     className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 outline-none focus:border-[#2557a7] focus:ring-2 focus:ring-blue-100"

@@ -16,6 +16,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { ConfigBanner } from "@/components/ConfigBanner";
 import { CandidateProfileModal } from "@/components/CandidateProfileModal";
 import { STATUS_STYLES, formatRelativeDate } from "@/lib/config";
+import { resumeViewerUrl } from "@/lib/hiring-helpers";
 import {
   getCache,
   getViewedCandidatesFromCookie,
@@ -269,10 +270,9 @@ export default function RecruiterCandidatesPage() {
                   </button>
                   {app.resume_url && (
                     <a
-                      href={app.resume_url}
+                      href={resumeViewerUrl(app.resume_url, "download")}
                       target="_blank"
-                      rel="noreferrer"
-                      download
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200"
                     >
                       <Download className="h-3.5 w-3.5" />

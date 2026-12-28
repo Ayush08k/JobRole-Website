@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAdminSupabase } from "@/lib/admin-supabase";
+import { getAdminSupabase, getClientIp } from "@/lib/admin-supabase";
+import { checkRateLimit } from "@/lib/security";
 import {
   OTP_EXPIRY_MINUTES,
   OTP_RESEND_COOLDOWN_SECONDS,
@@ -36,6 +37,18 @@ export async function POST(request: NextRequest) {
     }
 
     const now = Date.now();
+    const ip = getClientIp(request);
+    const ipRl = await checkRateLimit(`otp_send:${ip}`, 6, 15 * 60 * 1000);
+    if (!ipRl.allowed) {
+      return NextResponse.json(
+        {
+          error: `Too many OTP requests from this network. Please wait ${ipRl.retryAfterSeconds}s.`,
+          retryAfterSeconds: ipRl.retryAfterSeconds,
+        },
+        { status: 429 }
+      );
+    }
+
     const key = memoryKey(email, purpose);
     const cooldownSeconds =
       purpose === "reset_password" ? 60 : OTP_RESEND_COOLDOWN_SECONDS;
@@ -110,6 +123,12 @@ export async function POST(request: NextRequest) {
 
       if (dbErr) {
         console.error("email_otps insert error:", dbErr.message);
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json(
+            { error: "Verification service is temporarily unavailable." },
+            { status: 500 }
+          );
+        }
       }
     }
 

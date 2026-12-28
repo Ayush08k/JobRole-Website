@@ -53,11 +53,15 @@ export async function proxy(request: NextRequest) {
     pathname === "/recruiter/forgot-password";
   const isProtected =
     !isAuthPage &&
-    (pathname.startsWith("/seeker") || pathname.startsWith("/recruiter"));
+    (pathname.startsWith("/seeker") ||
+      pathname.startsWith("/recruiter") ||
+      pathname.startsWith("/admin"));
 
   if (isProtected && !user) {
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = pathname.startsWith("/recruiter")
+    loginUrl.pathname = pathname.startsWith("/admin")
+      ? "/login"
+      : pathname.startsWith("/recruiter")
       ? "/recruiter/login"
       : "/seeker/login";
     loginUrl.searchParams.set("redirect", pathname);

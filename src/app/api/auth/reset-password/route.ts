@@ -2,6 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getAdminSupabase, getClientIp } from "@/lib/admin-supabase";
 import { hashOtp, memoryKey, memoryOtpStore } from "@/lib/otp-store";
 import { clearLoginAttempts } from "@/lib/login-guard";
+import {
+  checkRateLimit,
+  safeEqual,
+  validatePasswordStrength,
+} from "@/lib/security";
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,11 +22,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (newPassword.length < 6) {
+    const ip = getClientIp(request);
+    const rl = await checkRateLimit(`reset_pw:${ip}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) {
       return NextResponse.json(
-        { error: "Password must be at least 6 characters long." },
-        { status: 400 }
+        { error: `Too many reset attempts. Please wait ${rl.retryAfterSeconds}s.` },
+        { status: 429 }
       );
+    }
+
+    const pwError = validatePasswordStrength(newPassword);
+    if (pwError) {
+      return NextResponse.json({ error: pwError }, { status: 400 });
     }
 
     const expectedHash = hashOtp(email, otp, "reset_password");
@@ -53,7 +65,7 @@ export async function POST(request: NextRequest) {
       if (
         !mem ||
         !mem.verified ||
-        mem.otpHash !== expectedHash ||
+        !safeEqual(mem.otpHash, expectedHash) ||
         Date.now() > mem.expiresAt
       ) {
         return NextResponse.json(
@@ -62,7 +74,7 @@ export async function POST(request: NextRequest) {
         );
       }
     } else {
-      if (!otpRecord.verified || otpRecord.otp_hash !== expectedHash) {
+      if (!otpRecord.verified || !safeEqual(String(otpRecord.otp_hash || ""), expectedHash)) {
         return NextResponse.json(
           { error: "Please verify your 6-digit OTP before resetting password." },
           { status: 400 }
@@ -87,20 +99,24 @@ export async function POST(request: NextRequest) {
     if (profile?.id) {
       userId = profile.id;
     } else {
-      const { data: listData } = await admin.auth.admin.listUsers({
-        page: 1,
-        perPage: 1000,
-      });
-      const matched = listData?.users?.find(
-        (u) => (u.email || "").toLowerCase() === email
-      );
-      if (matched) userId = matched.id;
+      let page = 1;
+      while (!userId && page <= 10) {
+        const { data: listData } = await admin.auth.admin.listUsers({
+          page,
+          perPage: 1000,
+        });
+        const users = listData?.users || [];
+        const matched = users.find((u) => (u.email || "").toLowerCase() === email);
+        if (matched) userId = matched.id;
+        if (users.length < 1000) break;
+        page += 1;
+      }
     }
 
     if (!userId) {
       return NextResponse.json(
-        { error: "No account found with this email address." },
-        { status: 404 }
+        { error: "Unable to complete password reset. Please verify your email and try again." },
+        { status: 400 }
       );
     }
 

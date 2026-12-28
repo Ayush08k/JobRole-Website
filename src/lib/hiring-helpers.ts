@@ -178,3 +178,24 @@ export function isSafeHttpUrl(url?: string | null): boolean {
     return false;
   }
 }
+
+/**
+ * Routes private resume references through the authorized short-lived signed URL endpoint.
+ * Leaves non-storage demo/local URLs untouched only if they are safe http/https URLs.
+ */
+export function resumeViewerUrl(
+  raw?: string | null,
+  mode: "view" | "download" = "view"
+): string {
+  const val = (raw || "").trim();
+  if (!val) return "";
+  const isStoragePath =
+    !val.includes("://") ||
+    val.includes("/storage/v1/object/public/resumes/") ||
+    val.includes("/storage/v1/object/sign/resumes/") ||
+    val.includes("/storage/v1/object/authenticated/resumes/");
+  if (isStoragePath) {
+    return `/api/resumes/signed-url?ref=${encodeURIComponent(val)}&mode=${mode}`;
+  }
+  return isSafeHttpUrl(val) ? val : "";
+}

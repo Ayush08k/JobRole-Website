@@ -10,6 +10,7 @@ import React, {
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/config";
+import { clearAppCache } from "@/lib/cache";
 import type { Profile, UserRole } from "@/lib/types";
 
 export const DEMO_ACCOUNTS: Record<
@@ -257,6 +258,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    clearAppCache();
     if (!configured) {
       setUser(null);
       setProfile(null);

@@ -26,6 +26,7 @@ import { STATUS_STYLES, formatRelativeDate } from "@/lib/config";
 import {
   computeSkillMatch,
   downloadApplicantsCsv,
+  resumeViewerUrl,
 } from "@/lib/hiring-helpers";
 import {
   getCache,
@@ -118,13 +119,28 @@ export default function JobApplicantsPage() {
         .select("*, seeker:profiles(*)")
         .eq("job_id", jobId)
         .order("created_at", { ascending: false }),
-    ]).then(([jobRes, appsRes]) => {
+    ]).then(async ([jobRes, appsRes]) => {
       if (jobRes.data) setJob(jobRes.data as Job);
       if (appsRes.data) {
         const list = appsRes.data as unknown as Application[];
-        setApplications(list);
+        const appIds = list.map((a) => a.id);
+        const notesMap = new Map<string, string>();
+        if (appIds.length > 0) {
+          const { data: noteRows } = await supabase
+            .from("application_notes")
+            .select("application_id, note")
+            .in("application_id", appIds);
+          for (const row of noteRows || []) {
+            notesMap.set(row.application_id, row.note || "");
+          }
+        }
+        const merged = list.map((a) => ({
+          ...a,
+          recruiter_notes: notesMap.get(a.id) || "",
+        }));
+        setApplications(merged);
         const drafts: Record<string, string> = {};
-        for (const a of list) drafts[a.id] = a.recruiter_notes || "";
+        for (const a of merged) drafts[a.id] = a.recruiter_notes || "";
         setNoteDrafts(drafts);
       }
       setLoading(false);
@@ -262,10 +278,22 @@ export default function JobApplicantsPage() {
       return;
     }
     const supabase = createClient();
-    const { error } = await supabase
-      .from("applications")
-      .update({ recruiter_notes: noteText })
-      .eq("id", appId);
+    const {
+      data: { user: currentUser },
+    } = await supabase.auth.getUser();
+    if (!currentUser) {
+      setSavingNoteId(null);
+      return;
+    }
+    const { error } = await supabase.from("application_notes").upsert(
+      {
+        application_id: appId,
+        recruiter_id: currentUser.id,
+        note: noteText,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "application_id" }
+    );
     setSavingNoteId(null);
     if (!error) {
       setApplications((prev) =>
@@ -457,10 +485,9 @@ export default function JobApplicantsPage() {
                     </button>
                     {app.resume_url && (
                       <a
-                        href={app.resume_url}
+                        href={resumeViewerUrl(app.resume_url, "download")}
                         target="_blank"
-                        rel="noreferrer"
-                        download
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-200"
                       >
                         <Download className="h-3.5 w-3.5" />

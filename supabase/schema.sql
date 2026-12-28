@@ -11,6 +11,7 @@ create sequence if not exists public.job_code_seq start with 1001;
 create or replace function public.generate_job_code()
 returns text
 language sql
+set search_path = public
 as $$
   select 'JOB-' || extract(year from now())::int::text || '-' || lpad(nextval('public.job_code_seq')::text, 4, '0');
 $$;
@@ -157,6 +158,7 @@ where job_code is null or job_code = '';
 create or replace function public.ensure_job_code()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   if new.job_code is null or new.job_code = '' then
@@ -278,6 +280,7 @@ create trigger on_auth_user_created
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
@@ -401,22 +404,113 @@ create trigger enforce_immutable_role
   before update on public.profiles
   for each row execute procedure public.prevent_role_change();
 
+-- Prevent client-side INSERT from setting privileged flags (is_admin, is_verified_recruiter, email_verified)
+create or replace function public.enforce_safe_profile_insert()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if current_setting('role', true) in ('anon', 'authenticated') then
+    new.is_admin := false;
+    new.is_verified_recruiter := false;
+    new.email_verified := false;
+    new.email_verified_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_safe_profile_insert_trg on public.profiles;
+create trigger enforce_safe_profile_insert_trg
+  before insert on public.profiles
+  for each row execute procedure public.enforce_safe_profile_insert();
+
+-- Prevent non-admin recruiters from self-featuring their own job postings
+create or replace function public.enforce_safe_job_flags()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if current_setting('role', true) in ('anon', 'authenticated')
+     and not coalesce((select is_admin from public.profiles where id = auth.uid()), false) then
+    if tg_op = 'INSERT' then
+      new.is_featured := false;
+    elsif old.is_featured is distinct from new.is_featured then
+      new.is_featured := old.is_featured;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_safe_job_flags_trg on public.jobs;
+create trigger enforce_safe_job_flags_trg
+  before insert or update on public.jobs
+  for each row execute procedure public.enforce_safe_job_flags();
+
+-- Prevent reassigning job_id or seeker_id on an existing application
+create or replace function public.enforce_immutable_application_keys()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if old.job_id is distinct from new.job_id or old.seeker_id is distinct from new.seeker_id then
+    raise exception 'Application ownership cannot be reassigned.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_immutable_application_keys_trg on public.applications;
+create trigger enforce_immutable_application_keys_trg
+  before update on public.applications
+  for each row execute procedure public.enforce_immutable_application_keys();
+
 -- 10. Enable Row Level Security (RLS)
 alter table public.profiles enable row level security;
 alter table public.jobs enable row level security;
 alter table public.applications enable row level security;
 alter table public.saved_jobs enable row level security;
 
--- PROFILES policies (idempotent + RBAC)
+-- PROFILES policies (strict PII isolation: recruiters see ONLY seekers who applied to their jobs)
 drop policy if exists "Public profiles are viewable by authenticated users" on public.profiles;
 create policy "Public profiles are viewable by authenticated users"
   on public.profiles for select
   to authenticated
   using (
     id = auth.uid()
-    or role = 'recruiter'
-    or public.is_recruiter()
+    or public.is_admin()
+    or (
+      public.is_recruiter()
+      and exists (
+        select 1
+        from public.applications a
+        join public.jobs j on j.id = a.job_id
+        where a.seeker_id = profiles.id
+          and j.recruiter_id = auth.uid()
+      )
+    )
   );
+
+-- Safe public view exposing ONLY non-sensitive company card details (no email, no is_admin, no seeker PII)
+create or replace view public.public_company_profiles as
+select
+  id,
+  company_name,
+  company_website,
+  company_size,
+  company_industry,
+  location,
+  bio,
+  phone,
+  is_verified_recruiter
+from public.profiles
+where role = 'recruiter';
+
+grant select on public.public_company_profiles to anon, authenticated;
 
 drop policy if exists "Users can insert their own profile" on public.profiles;
 create policy "Users can insert their own profile"
@@ -425,6 +519,9 @@ create policy "Users can insert their own profile"
   with check (
     auth.uid() = id
     and role in ('seeker', 'recruiter')
+    and is_admin = false
+    and is_verified_recruiter = false
+    and email_verified = false
   );
 
 drop policy if exists "Users can update their own profile" on public.profiles;
@@ -511,7 +608,9 @@ create policy "Seekers can apply to open jobs"
     and public.is_seeker()
     and exists (
       select 1 from public.jobs
-      where jobs.id = applications.job_id and jobs.status = 'open'
+      where jobs.id = applications.job_id
+        and jobs.status = 'open'
+        and (jobs.expires_at is null or jobs.expires_at > now())
     )
   );
 
@@ -525,7 +624,75 @@ create policy "Recruiters can update applications for own jobs"
       select 1 from public.jobs
       where jobs.id = applications.job_id and jobs.recruiter_id = auth.uid()
     )
+  )
+  with check (
+    public.is_recruiter()
+    and exists (
+      select 1 from public.jobs
+      where jobs.id = applications.job_id and jobs.recruiter_id = auth.uid()
+    )
   );
+
+-- 10b. APPLICATION NOTES table (strictly isolated private recruiter notes — NEVER visible to seekers)
+create table if not exists public.application_notes (
+  application_id uuid primary key references public.applications (id) on delete cascade,
+  recruiter_id uuid not null references public.profiles (id) on delete cascade,
+  note text not null default '' check (char_length(note) <= 5000),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.application_notes enable row level security;
+
+drop policy if exists "Owning recruiters can manage private application notes" on public.application_notes;
+create policy "Owning recruiters can manage private application notes"
+  on public.application_notes for all
+  to authenticated
+  using (
+    public.is_admin()
+    or (
+      public.is_recruiter()
+      and recruiter_id = auth.uid()
+      and exists (
+        select 1
+        from public.applications a
+        join public.jobs j on j.id = a.job_id
+        where a.id = application_notes.application_id
+          and j.recruiter_id = auth.uid()
+      )
+    )
+  )
+  with check (
+    public.is_admin()
+    or (
+      public.is_recruiter()
+      and recruiter_id = auth.uid()
+      and exists (
+        select 1
+        from public.applications a
+        join public.jobs j on j.id = a.job_id
+        where a.id = application_notes.application_id
+          and j.recruiter_id = auth.uid()
+      )
+    )
+  );
+
+-- Migrate any legacy recruiter_notes column data into public.application_notes, then drop the exposed column
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'applications' and column_name = 'recruiter_notes'
+  ) then
+    insert into public.application_notes (application_id, recruiter_id, note)
+    select a.id, j.recruiter_id, coalesce(a.recruiter_notes, '')
+    from public.applications a
+    join public.jobs j on j.id = a.job_id
+    where coalesce(trim(a.recruiter_notes), '') <> ''
+    on conflict (application_id) do nothing;
+
+    alter table public.applications drop column recruiter_notes;
+  end if;
+end $$;
 
 -- SAVED JOBS policies (idempotent + strict Seeker-only)
 drop policy if exists "Seekers can manage own saved jobs" on public.saved_jobs;
@@ -535,12 +702,12 @@ create policy "Seekers can manage own saved jobs"
   using (seeker_id = auth.uid() and public.is_seeker())
   with check (seeker_id = auth.uid() and public.is_seeker());
 
--- 11. STORAGE BUCKET for resumes (PDF, Images, DOC/DOCX — max 1 MB)
+-- 11. STORAGE BUCKET for resumes (PRIVATE bucket — served via short-lived signed URLs)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'resumes',
   'resumes',
-  true,
+  false,
   1048576,
   array[
     'application/pdf',
@@ -552,6 +719,7 @@ values (
   ]
 )
 on conflict (id) do update set
+  public = false,
   file_size_limit = 1048576,
   allowed_mime_types = array[
     'application/pdf',
@@ -581,9 +749,27 @@ create policy "Users can update their own resume"
   );
 
 drop policy if exists "Anyone can read resumes from bucket" on storage.objects;
-create policy "Anyone can read resumes from bucket"
+drop policy if exists "Authorized users can read resumes" on storage.objects;
+create policy "Authorized users can read resumes"
   on storage.objects for select
-  using (bucket_id = 'resumes');
+  to authenticated
+  using (
+    bucket_id = 'resumes'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+      or (
+        public.is_recruiter()
+        and exists (
+          select 1
+          from public.applications a
+          join public.jobs j on j.id = a.job_id
+          where a.seeker_id::text = (storage.foldername(name))[1]
+            and j.recruiter_id = auth.uid()
+        )
+      )
+    )
+  );
 
 -- 12. SERVER-SIDE PAGINATED JOBS RPC (loads 10 at a time across ALL of India)
 -- Prioritizes the seeker's interested_fields first, hides expired jobs, and puts featured jobs first.
@@ -733,13 +919,13 @@ create index if not exists idx_login_attempts_locked_until
 alter table public.login_attempts enable row level security;
 -- Strictly server-side only (service_role bypasses RLS; zero public/client access).
 
--- 15. CONTACT MESSAGES table (stores submissions from /contact page)
+-- 15. CONTACT MESSAGES table (stores submissions from /contact page with length bounds)
 create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
-  email text not null,
-  subject text not null default '',
-  message text not null,
+  name text not null check (char_length(name) between 2 and 120),
+  email text not null check (char_length(email) between 5 and 160),
+  subject text not null default '' check (char_length(subject) <= 160),
+  message text not null check (char_length(message) between 10 and 3000),
   created_at timestamptz not null default now()
 );
 
@@ -752,7 +938,11 @@ drop policy if exists "Anyone can submit contact messages" on public.contact_mes
 create policy "Anyone can submit contact messages"
   on public.contact_messages for insert
   to anon, authenticated
-  with check (true);
+  with check (
+    char_length(trim(name)) between 2 and 120
+    and position('@' in email) > 1
+    and char_length(trim(message)) between 10 and 3000
+  );
 
 drop policy if exists "Only admins can read contact messages" on public.contact_messages;
 create policy "Only admins can read contact messages"
@@ -760,7 +950,7 @@ create policy "Only admins can read contact messages"
   to authenticated
   using (public.is_admin());
 
--- 16. JOB ALERTS table (seekers subscribe by field + state for daily email alerts)
+-- 16. JOB ALERTS table (seekers subscribe ONLY their own verified account email)
 create table if not exists public.job_alerts (
   id uuid primary key default gen_random_uuid(),
   seeker_id uuid references public.profiles (id) on delete cascade,
@@ -783,18 +973,22 @@ create policy "Seekers can manage own job alerts"
   on public.job_alerts for all
   to authenticated
   using (seeker_id = auth.uid() and public.is_seeker())
-  with check (seeker_id = auth.uid() and public.is_seeker());
+  with check (
+    seeker_id = auth.uid()
+    and public.is_seeker()
+    and lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
 
--- 17. FEEDBACKS table (stores user/recruiter problem reports & feedback from the Feedback popup)
+-- 17. FEEDBACKS table (stores user/recruiter problem reports & feedback with length bounds)
 create table if not exists public.feedbacks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references public.profiles (id) on delete set null,
-  user_name text not null default '',
-  user_email text not null default '',
-  user_role text not null default 'Guest',
-  page_url text not null default '',
-  problem text not null,
-  image_filename text not null default '',
+  user_name text not null default '' check (char_length(user_name) <= 120),
+  user_email text not null default '' check (char_length(user_email) <= 160),
+  user_role text not null default 'Guest' check (char_length(user_role) <= 40),
+  page_url text not null default '' check (char_length(page_url) <= 300),
+  problem text not null check (char_length(problem) between 5 and 3000),
+  image_filename text not null default '' check (char_length(image_filename) <= 100),
   emailed boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -808,7 +1002,7 @@ drop policy if exists "Anyone can submit feedback" on public.feedbacks;
 create policy "Anyone can submit feedback"
   on public.feedbacks for insert
   to anon, authenticated
-  with check (true);
+  with check (char_length(trim(problem)) between 5 and 3000);
 
 drop policy if exists "Only admins can read feedback" on public.feedbacks;
 create policy "Only admins can read feedback"

@@ -4,15 +4,11 @@ import { isSupabaseConfigured } from "@/lib/config";
 
 /**
  * Backend JWT refresh endpoint.
- * Uses Supabase SSR cookies to silently issue a fresh JWT token
- * without forcing the Job Seeker or Recruiter to log in again.
+ * Uses SSR cookies to silently refresh the user's session token without forcing re-login.
  */
 export async function POST() {
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({
-      refreshed: false,
-      reason: "Supabase not configured (local demo mode).",
-    });
+    return NextResponse.json({ refreshed: false });
   }
 
   try {
@@ -24,7 +20,7 @@ export async function POST() {
 
     if (error || !session) {
       return NextResponse.json(
-        { refreshed: false, error: error?.message || "No active session" },
+        { refreshed: false, error: "No active session." },
         { status: 401 }
       );
     }
@@ -32,11 +28,10 @@ export async function POST() {
     return NextResponse.json({
       refreshed: true,
       expiresAt: session.expires_at,
-      userId: session.user.id,
     });
   } catch {
     return NextResponse.json(
-      { refreshed: false, error: "Could not refresh JWT session" },
+      { refreshed: false, error: "Could not refresh session." },
       { status: 500 }
     );
   }
