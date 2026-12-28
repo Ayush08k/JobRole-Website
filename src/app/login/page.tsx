@@ -382,14 +382,19 @@ function UnifiedAuthContent() {
         }
         await clearFailedLogin(email);
 
-        // Strict RBAC check
+        // Strict RBAC check (plus Admin backend role detection)
         let actualRole: UserRole | null = null;
+        let isAdminUser = false;
         if (data.user) {
           const { data: prof } = await supabase
             .from("profiles")
-            .select("role")
+            .select("role, is_admin")
             .eq("id", data.user.id)
             .maybeSingle();
+
+          if (prof?.is_admin === true) {
+            isAdminUser = true;
+          }
 
           if (prof?.role === "recruiter" || prof?.role === "seeker") {
             actualRole = prof.role;
@@ -399,6 +404,14 @@ function UnifiedAuthContent() {
           ) {
             actualRole = data.user.user_metadata.role;
           }
+        }
+
+        // Admins can log in directly from the normal /login page regardless of tab
+        if (isAdminUser) {
+          await refreshProfile();
+          router.push("/admin");
+          router.refresh();
+          return;
         }
 
         if (actualRole && actualRole !== role) {

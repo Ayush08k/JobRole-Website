@@ -11,6 +11,7 @@ import {
   MapPin,
   Menu,
   MessageSquarePlus,
+  ShieldCheck,
   User,
   X,
 } from "lucide-react";
@@ -299,6 +300,16 @@ export function Navbar() {
                       <LayoutDashboard className="h-4 w-4 text-slate-500" />
                       {isRecruiter ? "Recruiter Dashboard" : "My Applications"}
                     </Link>
+                    {profile?.is_admin && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-[#2557a7] hover:bg-blue-50"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        Admin Console
+                      </Link>
+                    )}
                     {!isRecruiter && (
                       <>
                         <Link
@@ -420,6 +431,16 @@ export function Navbar() {
                   </Link>
                 ))}
                 <div className="my-2 h-px bg-slate-100" />
+                {profile?.is_admin && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#2557a7] hover:bg-blue-50"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    Admin Console
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -558,6 +579,16 @@ export function Navbar() {
                   <User className="h-4 w-4 text-slate-500" />
                   Profile &amp; Resume
                 </Link>
+                {profile?.is_admin && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#2557a7] hover:bg-blue-50"
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    Admin Console
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => {
