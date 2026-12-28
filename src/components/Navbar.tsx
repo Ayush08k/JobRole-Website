@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bookmark,
   ChevronDown,
@@ -38,10 +38,11 @@ const NAV_CATEGORIES = [
   { key: "walk-in", label: "Walk-in" },
 ] as const;
 
-export function Navbar() {
+function NavbarInner() {
   const { user, profile, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -78,7 +79,9 @@ export function Navbar() {
     return null;
   }
 
-  const isRecruiter = profile?.role === "recruiter";
+  const isAdmin = Boolean(profile?.is_admin);
+  const isRecruiter = !isAdmin && profile?.role === "recruiter";
+  const activeAdminTab = searchParams.get("tab") || "analytics";
 
   const handleSignOut = async () => {
     setConfirmSignOutOpen(false);
@@ -112,7 +115,7 @@ export function Navbar() {
         {/* Left: Smaller Logo */}
         <div className="flex shrink-0 items-center md:flex-1">
           <Link
-            href={isRecruiter ? "/recruiter/dashboard" : "/"}
+            href={isAdmin ? "/admin" : isRecruiter ? "/recruiter/dashboard" : "/"}
             className="flex items-center shrink-0"
           >
             <img
@@ -125,7 +128,35 @@ export function Navbar() {
 
         {/* Center: Role-Aware Navigation */}
         <nav className="hidden items-center justify-center gap-1 md:flex">
-          {isRecruiter ? (
+          {isAdmin ? (
+            <>
+              {[
+                { label: "Analytics", tab: "analytics", href: "/admin?tab=analytics" },
+                { label: "Recruiters", tab: "recruiters", href: "/admin?tab=recruiters" },
+                { label: "Jobs", tab: "jobs", href: "/admin?tab=jobs" },
+                { label: "Messages", tab: "messages", href: "/admin?tab=messages" },
+                { label: "Feedback", tab: "feedbacks", href: "/admin?tab=feedbacks" },
+              ].map((item) => {
+                const match = pathname === "/admin" && activeAdminTab === item.tab;
+                return (
+                  <Link
+                    key={item.tab}
+                    href={item.href}
+                    className={`relative px-3 py-2 text-sm font-semibold transition ${
+                      match
+                        ? "text-[#2557a7]"
+                        : "text-slate-700 hover:text-[#2557a7]"
+                    }`}
+                  >
+                    {item.label}
+                    {match && (
+                      <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-[#2557a7]" />
+                    )}
+                  </Link>
+                );
+              })}
+            </>
+          ) : isRecruiter ? (
             <>
               {[
                 { label: "Dashboard", href: "/recruiter/dashboard", match: pathname === "/recruiter/dashboard" },
@@ -265,12 +296,14 @@ export function Navbar() {
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                      isRecruiter
+                      isAdmin
+                        ? "bg-purple-100 text-purple-800"
+                        : isRecruiter
                         ? "bg-amber-100 text-amber-800"
                         : "bg-blue-100 text-blue-800"
                     }`}
                   >
-                    {isRecruiter ? "Recruiter" : "Seeker"}
+                    {isAdmin ? "Admin" : isRecruiter ? "Recruiter" : "Seeker"}
                   </span>
                   <ChevronDown className="h-4 w-4 text-slate-500" />
                 </button>
@@ -288,19 +321,7 @@ export function Navbar() {
                         {user.email}
                       </p>
                     </div>
-                    <Link
-                      href={
-                        isRecruiter
-                          ? "/recruiter/dashboard"
-                          : "/seeker/dashboard"
-                      }
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                    >
-                      <LayoutDashboard className="h-4 w-4 text-slate-500" />
-                      {isRecruiter ? "Recruiter Dashboard" : "My Applications"}
-                    </Link>
-                    {profile?.is_admin && (
+                    {isAdmin ? (
                       <Link
                         href="/admin"
                         onClick={() => setMenuOpen(false)}
@@ -309,38 +330,53 @@ export function Navbar() {
                         <ShieldCheck className="h-4 w-4" />
                         Admin Console
                       </Link>
-                    )}
-                    {!isRecruiter && (
+                    ) : (
                       <>
                         <Link
-                          href="/seeker/dashboard?tab=saved"
+                          href={
+                            isRecruiter
+                              ? "/recruiter/dashboard"
+                              : "/seeker/dashboard"
+                          }
                           onClick={() => setMenuOpen(false)}
                           className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
                         >
-                          <Bookmark className="h-4 w-4 text-slate-500" />
-                          Saved Jobs
+                          <LayoutDashboard className="h-4 w-4 text-slate-500" />
+                          {isRecruiter ? "Recruiter Dashboard" : "My Applications"}
                         </Link>
-                        <Link
-                          href="/seeker/dashboard?tab=profile"
-                          onClick={() => setMenuOpen(false)}
-                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                        {!isRecruiter && (
+                          <>
+                            <Link
+                              href="/seeker/dashboard?tab=saved"
+                              onClick={() => setMenuOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                            >
+                              <Bookmark className="h-4 w-4 text-slate-500" />
+                              Saved Jobs
+                            </Link>
+                            <Link
+                              href="/seeker/dashboard?tab=profile"
+                              onClick={() => setMenuOpen(false)}
+                              className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                            >
+                              <User className="h-4 w-4 text-slate-500" />
+                              Profile & Resume
+                            </Link>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setFeedbackOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
                         >
-                          <User className="h-4 w-4 text-slate-500" />
-                          Profile & Resume
-                        </Link>
+                          <MessageSquarePlus className="h-4 w-4 text-slate-500" />
+                          Feedback
+                        </button>
                       </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setFeedbackOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                    >
-                      <MessageSquarePlus className="h-4 w-4 text-slate-500" />
-                      Feedback
-                    </button>
                     <button
                       onClick={() => {
                         setMenuOpen(false);
@@ -391,7 +427,7 @@ export function Navbar() {
             >
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5">
                 <Link
-                  href={isRecruiter ? "/recruiter/dashboard" : "/"}
+                  href={isAdmin ? "/admin" : isRecruiter ? "/recruiter/dashboard" : "/"}
                   onClick={() => setMobileOpen(false)}
                   className="inline-flex items-center"
                 >
@@ -412,7 +448,48 @@ export function Navbar() {
               </div>
               <div className="pane-scroll flex-1 overflow-y-auto px-4 py-4">
           <div className="flex flex-col gap-1.5">
-            {isRecruiter ? (
+            {isAdmin ? (
+              <>
+                <div className="mb-1 flex items-center gap-2.5 rounded-xl bg-purple-50 px-3 py-2.5">
+                  <ShieldCheck className="h-5 w-5 shrink-0 text-purple-700" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">
+                      {profile?.full_name || "Admin"}
+                    </p>
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-purple-700">
+                      Administrator
+                    </p>
+                  </div>
+                </div>
+                {[
+                  { label: "Analytics", href: "/admin?tab=analytics" },
+                  { label: "Recruiters", href: "/admin?tab=recruiters" },
+                  { label: "Jobs", href: "/admin?tab=jobs" },
+                  { label: "Messages", href: "/admin?tab=messages" },
+                  { label: "Feedback", href: "/admin?tab=feedbacks" },
+                ].map((item) => (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-blue-50 hover:text-[#2557a7]"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <div className="my-2 h-px bg-slate-100" />
+                <button
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setConfirmSignOutOpen(true);
+                  }}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Sign Out
+                </button>
+              </>
+            ) : isRecruiter ? (
               <>
                 {[
                   { label: "Dashboard", href: "/recruiter/dashboard" },
@@ -678,5 +755,13 @@ export function Navbar() {
 
     <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </>
+  );
+}
+
+export function Navbar() {
+  return (
+    <Suspense fallback={null}>
+      <NavbarInner />
+    </Suspense>
   );
 }

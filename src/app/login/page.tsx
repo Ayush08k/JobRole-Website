@@ -220,23 +220,20 @@ function UnifiedAuthContent() {
     setError("");
     setSuccessMsg("");
 
-    if (!isRegister) {
-      setLoading(true);
-      const guardStatus = await checkLockout(email);
-      if (guardStatus.locked && guardStatus.remainingSeconds > 0) {
-        setLockoutLeft(guardStatus.remainingSeconds);
-        const mins = Math.floor(guardStatus.remainingSeconds / 60);
-        const secs = guardStatus.remainingSeconds % 60;
-        setError(
-          `Too many incorrect passwords. Please wait ${mins}m ${String(secs).padStart(2, "0")}s before trying again.`
-        );
-        setLoading(false);
-        return;
-      }
-    }
-
     if (!configured) {
       if (!isRegister) {
+        setLoading(true);
+        const guardStatus = await checkLockout(email);
+        if (guardStatus.locked && guardStatus.remainingSeconds > 0) {
+          setLockoutLeft(guardStatus.remainingSeconds);
+          const mins = Math.floor(guardStatus.remainingSeconds / 60);
+          const secs = guardStatus.remainingSeconds % 60;
+          setError(
+            `Too many incorrect passwords. Please wait ${mins}m ${String(secs).padStart(2, "0")}s before trying again.`
+          );
+          setLoading(false);
+          return;
+        }
         const res = demoLogin(email, password, role);
         if (!res.ok) {
           const guard = await recordFailedLogin(email);
@@ -364,73 +361,33 @@ function UnifiedAuthContent() {
         }
         router.refresh();
       } else {
-        const { data, error: signInError } =
-          await supabase.auth.signInWithPassword({
+        // Strict server-side login: verifies credentials, lockout, is_admin, and Seeker/Recruiter role every time
+        const loginRes = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             email: email.trim(),
             password,
-          });
+            role,
+            redirect: redirectPath || "",
+          }),
+        });
+        const loginData = await loginRes.json();
 
-        if (signInError) {
-          const guard = await recordFailedLogin(email);
-          setError(
-            guard.locked
-              ? "5 incorrect passwords entered. Account login locked for 10 minutes."
-              : `${signInError.message} (${guard.left} attempts left)`
-          );
-          setLoading(false);
-          return;
-        }
-        await clearFailedLogin(email);
-
-        // Strict RBAC check (plus Admin backend role detection)
-        let actualRole: UserRole | null = null;
-        let isAdminUser = false;
-        if (data.user) {
-          const { data: prof } = await supabase
-            .from("profiles")
-            .select("role, is_admin")
-            .eq("id", data.user.id)
-            .maybeSingle();
-
-          if (prof?.is_admin === true) {
-            isAdminUser = true;
+        if (!loginRes.ok || !loginData.ok) {
+          if (loginData.locked && Number(loginData.remainingSeconds) > 0) {
+            setLockoutLeft(Number(loginData.remainingSeconds));
           }
-
-          if (prof?.role === "recruiter" || prof?.role === "seeker") {
-            actualRole = prof.role;
-          } else if (
-            data.user.user_metadata?.role === "recruiter" ||
-            data.user.user_metadata?.role === "seeker"
-          ) {
-            actualRole = data.user.user_metadata.role;
-          }
-        }
-
-        // Admins can log in directly from the normal /login page regardless of tab
-        if (isAdminUser) {
-          await refreshProfile();
-          router.push("/admin");
-          router.refresh();
-          return;
-        }
-
-        if (actualRole && actualRole !== role) {
-          await supabase.auth.signOut();
-          setError(
-            role === "recruiter"
-              ? "Not registered as a Recruiter. This email is registered as a Job Seeker — please select Job Seeker to log in."
-              : "Not registered as a Job Seeker. This email is registered as a Recruiter — please select Recruiter to log in."
-          );
+          setError(loginData.error || "Invalid email or password.");
           setLoading(false);
           return;
         }
 
+        setLockoutLeft(0);
         await refreshProfile();
-        if (redirectPath && role === "seeker") {
-          router.push(redirectPath);
-        } else {
-          router.push(isRecruiter ? "/recruiter/dashboard" : "/");
-        }
+        router.push(
+          loginData.destination || (isRecruiter ? "/recruiter/dashboard" : "/")
+        );
         router.refresh();
       }
     } catch {

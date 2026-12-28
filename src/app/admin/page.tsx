@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   BadgeCheck,
   BarChart3,
@@ -69,11 +70,32 @@ interface AdminOverview {
   }[];
 }
 
-export default function AdminPage() {
+type AdminTab = "analytics" | "recruiters" | "jobs" | "messages" | "feedbacks";
+
+function AdminPageInner() {
+  const searchParams = useSearchParams();
+  const initialParam = searchParams.get("tab") as AdminTab | null;
+  const validTabs: AdminTab[] = [
+    "analytics",
+    "recruiters",
+    "jobs",
+    "messages",
+    "feedbacks",
+  ];
   const [data, setData] = useState<AdminOverview | null>(null);
-  const [tab, setTab] = useState<
-    "analytics" | "recruiters" | "jobs" | "messages" | "feedbacks"
-  >("analytics");
+  const [tab, setTab] = useState<AdminTab>(
+    initialParam && validTabs.includes(initialParam)
+      ? initialParam
+      : "analytics"
+  );
+
+  useEffect(() => {
+    const t = searchParams.get("tab") as AdminTab | null;
+    if (t && validTabs.includes(t)) {
+      setTab(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -460,5 +482,19 @@ export default function AdminPage() {
         </div>
       )}
     </main>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2 className="h-7 w-7 animate-spin text-[#2557a7]" />
+        </div>
+      }
+    >
+      <AdminPageInner />
+    </Suspense>
   );
 }

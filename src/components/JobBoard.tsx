@@ -107,9 +107,11 @@ export function JobBoard({
     setVisibleCount(PAGE_SIZE);
   };
 
-  // Recruiters' home page is always their Recruiter Dashboard, never the seeker job board
+  // Admins go straight to /admin; recruiters go straight to /recruiter/dashboard
   useEffect(() => {
-    if (!authLoading && profile?.role === "recruiter" && !initialCategory) {
+    if (!authLoading && profile?.is_admin) {
+      router.replace("/admin");
+    } else if (!authLoading && profile?.role === "recruiter" && !initialCategory) {
       router.replace("/recruiter/dashboard");
     }
   }, [authLoading, profile, initialCategory, router]);
@@ -463,7 +465,7 @@ export function JobBoard({
     workModeFilter !== "all" ||
     jobTypeFilter !== "all";
 
-  if (!authLoading && profile?.role === "recruiter" && !initialCategory) {
+  if (!authLoading && (profile?.is_admin || (profile?.role === "recruiter" && !initialCategory))) {
     return null;
   }
 

@@ -353,6 +353,24 @@ as $$
   );
 $$;
 
+-- Strict login verification helper: returns the authenticated user's real DB role & is_admin flag
+create or replace function public.get_verified_login_role()
+returns table (
+  user_role text,
+  is_admin boolean
+)
+language sql
+stable
+security definer set search_path = public
+as $$
+  select p.role, p.is_admin
+  from public.profiles p
+  where p.id = auth.uid()
+  limit 1;
+$$;
+
+grant execute on function public.get_verified_login_role() to authenticated;
+
 -- Prevent any user from changing/escalating their own role, admin flag, or verified badge
 create or replace function public.prevent_role_change()
 returns trigger
@@ -363,8 +381,9 @@ begin
   if old.role is distinct from new.role then
     raise exception 'Role cannot be changed after account registration (RBAC enforced).';
   end if;
-  -- Only service_role (backend admin routes) or an existing admin can change is_admin / is_verified_recruiter
-  if (current_setting('role', true) is distinct from 'service_role')
+  -- Only block browser/client roles (anon/authenticated) from self-promoting unless already admin.
+  -- Allows Supabase SQL Editor (postgres), migrations, and backend service_role routes.
+  if current_setting('role', true) in ('anon', 'authenticated')
      and not coalesce((select is_admin from public.profiles where id = auth.uid()), false) then
     if old.is_admin is distinct from new.is_admin then
       new.is_admin := old.is_admin;
