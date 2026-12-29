@@ -168,6 +168,17 @@ export const JOB_FIELDS = [
   "Other",
 ];
 
+export function fieldToSlug(field: string): string {
+  return field
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function slugToField(slug: string): string | undefined {
+  return JOB_FIELDS.find((f) => fieldToSlug(f) === slug);
+}
+
 export const EXPERIENCE_PRESETS = [
   { label: "Fresher (0-1 yr)", min: 0, max: 1 },
   { label: "1 - 3 yrs", min: 1, max: 3 },

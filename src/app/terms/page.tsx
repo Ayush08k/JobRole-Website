@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_NAME, SITE_DOMAIN, PARENT_DOMAIN } from "@/lib/config";
+import { seo } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: `Terms of Service | ${SITE_NAME}`,
-  description: `Terms and conditions governing the use of ${SITE_NAME}.`,
-};
+export const metadata = seo(
+  "/terms",
+  "Terms of Service",
+  `Terms and conditions governing the use of ${SITE_NAME}.`
+);
 
 export default function TermsPage() {
   return (

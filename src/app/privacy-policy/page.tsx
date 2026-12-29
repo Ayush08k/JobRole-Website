@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_NAME, SITE_DOMAIN, PARENT_DOMAIN } from "@/lib/config";
+import { seo } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: `Privacy Policy | ${SITE_NAME}`,
-  description: `How ${SITE_NAME} collects, uses, and safeguards your personal information.`,
-};
+export const metadata = seo(
+  "/privacy-policy",
+  "Privacy Policy",
+  `How ${SITE_NAME} collects, uses, and safeguards your personal information.`
+);
 
 export default function PrivacyPolicyPage() {
   return (

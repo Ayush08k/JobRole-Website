@@ -51,12 +51,15 @@ interface JobBoardProps {
   initialJobs: Job[];
   initialCategory?: "jobs" | "internship" | "walk-in";
   initialStateSlug?: string;
+  initialKeyword?: string;
 }
 
 export function JobBoard({
-  heading, initialJobs,
+  heading,
+  initialJobs,
   initialCategory,
   initialStateSlug,
+  initialKeyword = "",
 }: JobBoardProps) {
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -117,8 +120,18 @@ export function JobBoard({
   }, [authLoading, profile, initialCategory, router]);
 
   // Search & filter states (Naukri + Indeed style)
-  const [keyword, setKeyword] = useState("");
+  const [keyword, setKeyword] = useState(initialKeyword);
   const [location, setLocation] = useState("");
+
+  // Support Google Sitelinks Searchbox (/jobs?q=...&location=...)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const qParam = sp.get("q");
+    const locParam = sp.get("location");
+    if (qParam) setKeyword(qParam);
+    if (locParam) setLocation(locParam);
+  }, []);
   const [expFilter, setExpFilter] = useState<string>("all");
   const [workModeFilter, setWorkModeFilter] = useState<WorkMode | "all">("all");
   const [jobTypeFilter, setJobTypeFilter] = useState<JobType | "all">(

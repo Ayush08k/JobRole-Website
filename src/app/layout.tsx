@@ -17,21 +17,54 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: `${SITE_NAME} — Find Jobs, Build Your Career | jobrole.freelanceayush.com`,
+  title: {
+    default: `${SITE_NAME} — Jobs in India for Freshers & Experienced`,
+    template: `%s`,
+  },
   description:
-    "Search verified jobs, internships, and walk-in drives across all 29 Indian states & remote. Apply in one click as a Job Seeker or post jobs and hire top talent as a Recruiter on JobRole.",
-  robots: { index: true, follow: true },
+    "Search verified full-time jobs, work from home jobs, internships, and walk-in interviews across all 29 Indian states. Compare salaries and apply online free on JobRole.",
+  keywords: [
+    "jobs in India",
+    "freshers jobs India",
+    "work from home jobs India",
+    "remote jobs India",
+    "internships in India",
+    "walk-in interviews India",
+    "IT jobs Bengaluru",
+    "jobs in Delhi NCR",
+    "jobs in Mumbai",
+    "jobs in Hyderabad",
+    "jobs in Pune",
+    "hiring startups India",
+    "jobrole",
+  ],
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: "Employment & Jobs",
+  alternates: { canonical: SITE_URL },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION },
   metadataBase: new URL(SITE_URL),
   icons: {
-    icon: [{ url: "/jobrole-logo-stacked.png", type: "image/png" }],
-    shortcut: "/jobrole-logo-stacked.png",
-    apple: "/jobrole-logo-stacked.png",
+    icon: [{ url: "/icon.png", type: "image/png" }],
+    shortcut: "/icon.png",
+    apple: "/apple-icon.png",
   },
   openGraph: {
-    title: `${SITE_NAME} — Find Jobs, Build Your Career`,
+    title: `${SITE_NAME} — Jobs in India for Freshers & Experienced`,
     description:
-      "Search verified jobs, internships, and walk-in drives across all 29 Indian states & remote on JobRole.",
+      "Search verified full-time jobs, work from home jobs, internships, and walk-in interviews across all 29 Indian states. Apply online free.",
     url: SITE_URL,
     siteName: SITE_NAME,
     images: [
@@ -47,9 +80,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: `${SITE_NAME} — Find Jobs, Build Your Career`,
+    title: `${SITE_NAME} — Jobs in India for Freshers & Experienced`,
     description:
-      "Search verified jobs, internships, and walk-in drives across all 29 Indian states & remote on JobRole.",
+      "Search verified full-time jobs, work from home jobs, internships, and walk-in interviews across all 29 Indian states. Apply online free.",
     images: ["/jobrole-logo-horizontal.png"],
   },
 };

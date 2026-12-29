@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Building2, CheckCircle2, Globe2, ShieldCheck, Users } from "lucide-react";
 import { SITE_NAME, SITE_DOMAIN, PARENT_DOMAIN } from "@/lib/config";
+import { seo } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: `About Us | ${SITE_NAME}`,
-  description: `Learn about ${SITE_NAME} — India's focused job board connecting job seekers, freshers, and startups across all 29 states and remote roles.`,
-};
+export const metadata = seo(
+  "/about",
+  "About Us",
+  `Learn about ${SITE_NAME} — India's focused job board connecting job seekers, freshers, and startups across all 29 states and remote roles.`
+);
 
 export default function AboutPage() {
   return (
