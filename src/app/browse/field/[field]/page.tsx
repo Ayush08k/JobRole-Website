@@ -3,6 +3,7 @@ import { JobBoard } from "@/components/JobBoard";
 import { isSupabaseConfigured, SITE_URL, slugToField } from "@/lib/config";
 import { jobsByField } from "@/lib/public-jobs";
 import { buildBreadcrumbJsonLd, JsonLd, seo } from "@/lib/seo";
+import { BrowseSeoContent } from "@/components/BrowseSeoContent";
 
 type Props = { params: Promise<{ field: string }> };
 
@@ -59,6 +60,11 @@ export default async function FieldBrowsePage({ params }: Props) {
         heading={title}
         initialJobs={jobs}
         initialKeyword={fieldName.split(" ")[0]}
+      />
+      <BrowseSeoContent
+        title={title}
+        contextLabel={fieldName}
+        description={`Discover ${fieldName} careers across India for freshers, interns, and experienced professionals. ${title} include full-time, hybrid, contract, and remote opportunities posted directly by hiring teams and growing startups. Compare required skills, experience levels, salary bands, and apply directly with your saved profile.`}
       />
     </>
   );

@@ -722,33 +722,43 @@ export function JobBoard({
             </p>
           </div>
         ) : filteredJobs.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-            <Briefcase className="mx-auto h-10 w-10 text-slate-300" />
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+            <Briefcase className="mx-auto h-10 w-10 text-[#2557a7]/70" />
             <h2 className="mt-3 text-lg font-bold text-slate-900">
               {jobs.length === 0
-                ? "No openings available right now"
-                : "No matching jobs found"}
+                ? "New openings are added daily — get alerted first"
+                : "No exact matches for that filter"}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
               {jobs.length === 0
-                ? "New jobs are posted regularly. Check back soon!"
-                : "Try adjusting your search keywords, Job ID, location, or filters."}
+                ? "Create a free profile to subscribe to daily email alerts for this category, or explore related roles across India below."
+                : "Try adjusting your search keywords, Job ID, location, or filters to discover more openings."}
             </p>
-            {jobs.length === 0 ? (
-              <Link
-                href="/recruiter/jobs/new"
-                className="mt-4 inline-block rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
-              >
-                Post a Job
-              </Link>
-            ) : (
-              <button
-                onClick={resetFilters}
-                className="mt-4 rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
-              >
-                Reset all filters
-              </button>
-            )}
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              {jobs.length === 0 ? (
+                <>
+                  <Link
+                    href="/login?mode=register&role=seeker"
+                    className="rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
+                  >
+                    Create Free Job Alert
+                  </Link>
+                  <Link
+                    href="/recruiter/jobs/new"
+                    className="rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Hire Talent — Post a Job
+                  </Link>
+                </>
+              ) : (
+                <button
+                  onClick={resetFilters}
+                  className="rounded-lg bg-[#2557a7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#164081]"
+                >
+                  Reset all filters
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           /* Indeed-Style Split Pane Layout */

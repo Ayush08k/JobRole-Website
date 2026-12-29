@@ -3,6 +3,7 @@ import { JobBoard } from "@/components/JobBoard";
 import { INDIAN_STATES, SITE_URL, isSupabaseConfigured } from "@/lib/config";
 import { firstJobs } from "@/lib/public-jobs";
 import { buildBreadcrumbJsonLd, JsonLd, seo } from "@/lib/seo";
+import { BrowseSeoContent } from "@/components/BrowseSeoContent";
 
 type Props = { params: Promise<{ category: string; state: string }> };
 
@@ -85,6 +86,11 @@ export default async function BrowsePage(props: Props) {
         initialJobs={jobs}
         initialCategory={category}
         initialStateSlug={state}
+      />
+      <BrowseSeoContent
+        title={title}
+        contextLabel={role}
+        description={`Browse verified ${title.toLowerCase()} from startups and growing employers across India. Whether you are a fresher looking for your first opportunity, a student seeking an internship, or an experienced professional comparing salaries and remote flexibility, JobRole connects you directly with hiring managers.`}
       />
     </>
   );
